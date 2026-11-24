@@ -239,6 +239,7 @@ export const demoDelegations: DelegationRecord[] = [
   {
     id: ids.delAga,
     reference: "MMIII-AGAKHN",
+    referredBy: "Ali Raza",
     institutionName: "Aga Khan Higher Secondary School",
     institutionCity: "Karachi",
     institutionType: "school",
@@ -279,6 +280,7 @@ export const demoDelegations: DelegationRecord[] = [
   {
     id: ids.delLums,
     reference: "MMIII-LUMSMN",
+    referredBy: "Sana Khan",
     institutionName: "LUMS Model UN Society",
     institutionCity: "Lahore",
     institutionType: "mun-society",
@@ -304,6 +306,7 @@ export const demoDelegates: DelegateRecord[] = [
   {
     id: "delg-001",
     reference: "MMIII-4KQ7ZP",
+    referredBy: "ali raza",
     delegateCode: "ATB2C3MM",
     fullName: "Ayesha Malik",
     email: "ayesha.malik@example.com",
@@ -408,6 +411,7 @@ export const demoDelegates: DelegateRecord[] = [
   {
     id: "delg-005",
     reference: "MMIII-5CVTSK",
+    referredBy: "Hamza (campus ambassador)",
     delegateCode: "M4N5P6MM",
     fullName: "Iman Siddiqui",
     email: "iman.siddiqui@example.com",
@@ -460,6 +464,7 @@ export const demoDelegates: DelegateRecord[] = [
   {
     id: "delg-007",
     reference: "MMIII-3EX9UM",
+    referredBy: "Sana Khan",
     delegateCode: "STT2U3MM",
     fullName: "Komal Nadeem",
     email: "komal.nadeem@example.com",
@@ -486,6 +491,7 @@ export const demoDelegates: DelegateRecord[] = [
   {
     id: "delg-008",
     reference: "MMIII-6FY2VN",
+    referredBy: "Instagram",
     delegateCode: "V4W5X6MM",
     fullName: "Laiba Khan",
     email: "laiba.khan@example.com",

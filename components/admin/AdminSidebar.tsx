@@ -14,6 +14,7 @@ import { Gavel } from "@/components/icons/Gavel";
 import { Globe } from "@/components/icons/Globe";
 import { Inbox } from "@/components/icons/Inbox";
 import { LayoutDashboard } from "@/components/icons/LayoutDashboard";
+import { LinkIcon } from "@/components/icons/Link";
 import { Mail } from "@/components/icons/Mail";
 import { Megaphone } from "@/components/icons/Megaphone";
 import { Menu } from "@/components/icons/Menu";
@@ -44,6 +45,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard, roles: OPERATIONS },
   { href: "/admin/registrations", label: "Registrations", icon: FileText, roles: OPERATIONS },
   { href: "/admin/finances", label: "Finances", icon: Wallet, roles: OPERATIONS },
+  { href: "/admin/references", label: "References", icon: LinkIcon, roles: ["admin", "eb"] },
   { href: "/admin/allotments", label: "Allotments", icon: Gavel, roles: OPERATIONS },
   { href: "/admin/allotment-rules", label: "Allotment Rules", icon: Settings, roles: OPERATIONS },
   { href: "/admin/countries", label: "Country Matrix", icon: Globe, roles: OPERATIONS },
