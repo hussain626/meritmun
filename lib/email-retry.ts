@@ -6,13 +6,20 @@ import {
   mapPricing,
 } from "@/lib/admin/data";
 import { createServiceClient } from "@/lib/supabase/server";
+import { sendHealthCheck } from "@/lib/email/send";
 import { sendRegistrationEmailFor } from "@/lib/registration-email";
 
 /** Registration emails worth retrying; the rest are sent again by staff. */
 const TEMPLATES = ["registration-confirmation", "delegation-registration-confirmation"];
 
-/** Kept small so one run fits the scheduled function's time limit. */
-const MAX_PER_RUN = 25;
+/**
+ * Per request, kept small so it finishes well inside the ~10 second limit on
+ * Netlify functions. The scheduled function calls again while more remain.
+ */
+const MAX_PER_RUN = 8;
+
+/** How often the test email may go out. */
+const HEALTH_CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** Resend's default limit is 2 requests a second. */
 const GAP_MS = 600;
@@ -25,6 +32,10 @@ export type RetryReport = {
   sent: number;
   failed: number;
   skipped: number;
+  /** Still to send after this request (the scheduler calls again if > 0). */
+  remaining: number;
+  /** The test email: sent now, already sent in the last 24h, or refused. */
+  healthCheck?: "sent" | "recent" | "failed";
   stoppedEarly: boolean;
   note?: string;
 };
@@ -43,11 +54,19 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * Re-send registration emails the provider refused (most often: the daily
  * quota was used up). A registration qualifies when its latest attempt at that
  * email failed. Paid registrations are skipped: they no longer need payment
- * details. The run stops at the first failure, because when the quota is
- * still full every other attempt would fail the same way.
+ * details. Before any of them, a test email goes to HEALTH_CHECK_EMAIL (at
+ * most once a day); if Resend refuses it, nothing else is attempted. The run
+ * also stops at the first failed registration email.
  */
 export async function retryFailedRegistrationEmails(): Promise<RetryReport> {
-  const report: RetryReport = { pending: 0, sent: 0, failed: 0, skipped: 0, stoppedEarly: false };
+  const report: RetryReport = {
+    pending: 0,
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+    remaining: 0,
+    stoppedEarly: false,
+  };
   const client = createServiceClient();
   if (!client) return { ...report, note: "SUPABASE_SERVICE_ROLE_KEY is not set." };
 
@@ -58,13 +77,16 @@ export async function retryFailedRegistrationEmails(): Promise<RetryReport> {
     .in("template", TEMPLATES)
     .not("related_id", "is", null)
     .gte("created_at", since)
-    .order("created_at", { ascending: true });
+    // Newest first, so a row cap can only drop old attempts, never the latest.
+    .order("created_at", { ascending: false })
+    .range(0, 9999);
   if (error) throw error;
 
-  // Latest attempt per registration; earlier rows are overwritten.
+  // Latest attempt per registration: the first row seen for each.
   const latest = new Map<string, LogRow>();
   for (const row of (logs ?? []) as LogRow[]) {
-    latest.set(`${row.related_type}:${row.related_id}`, row);
+    const key = `${row.related_type}:${row.related_id}`;
+    if (!latest.has(key)) latest.set(key, row);
   }
   const due = [...latest.values()].filter((row) => row.status === "failed");
   report.pending = due.length;
@@ -111,38 +133,70 @@ export async function retryFailedRegistrationEmails(): Promise<RetryReport> {
     }),
   );
 
-  let attempts = 0;
+  type Target = Parameters<typeof sendRegistrationEmailFor>[0];
+  const sendable: Target[] = [];
   for (const row of due) {
-    if (attempts >= MAX_PER_RUN) {
-      report.stoppedEarly = true;
-      break;
-    }
     const delegate = row.related_type === "delegate" ? delegates.get(row.related_id!) : undefined;
     const delegation =
       row.related_type === "delegation" ? delegations.get(row.related_id!) : undefined;
-    const target = delegate
-      ? ({ kind: "delegate", delegate } as const)
-      : delegation
-        ? ({ kind: "delegation", delegation } as const)
-        : null;
     // Gone, or already paid: nothing useful left to tell them.
-    if (!target || (delegate ?? delegation)!.paymentStatus === "confirmed") {
+    if (delegate && delegate.paymentStatus !== "confirmed") {
+      sendable.push({ kind: "delegate", delegate });
+    } else if (delegation && delegation.paymentStatus !== "confirmed") {
+      sendable.push({ kind: "delegation", delegation });
+    } else {
       report.skipped += 1;
-      continue;
     }
+  }
+  if (sendable.length === 0) return report;
 
-    if (attempts > 0) await sleep(GAP_MS);
-    attempts += 1;
+  // Test email first, at most once a day: if Resend refuses it (quota
+  // reached), no registration email is attempted this run.
+  const probe = await dailyHealthCheck(client);
+  report.healthCheck = probe.status;
+  if (probe.status === "failed") {
+    report.stoppedEarly = true;
+    report.remaining = sendable.length;
+    report.note = `Test email refused, registration emails held: ${probe.error}`;
+    return report;
+  }
+
+  for (const [index, target] of sendable.entries()) {
+    if (index >= MAX_PER_RUN) break;
+    if (index > 0) await sleep(GAP_MS);
     const sent = await sendRegistrationEmailFor(target, ctx);
-
     if (sent.ok && !sent.mocked) {
       report.sent += 1;
       continue;
     }
+    // Most likely the quota ran out mid-run: stop, the rest wait for later.
     report.failed += 1;
     report.stoppedEarly = true;
     report.note = sent.ok ? "RESEND_API_KEY is not set." : sent.error;
     break;
   }
+  report.remaining = sendable.length - report.sent - report.failed;
   return report;
+}
+
+/**
+ * Send the test email unless one already went through in the last 24 hours.
+ */
+async function dailyHealthCheck(
+  client: NonNullable<ReturnType<typeof createServiceClient>>,
+): Promise<{ status: RetryReport["healthCheck"]; error?: string }> {
+  const since = new Date(Date.now() - HEALTH_CHECK_EVERY_MS).toISOString();
+  const { data, error } = await client
+    .from("email_logs")
+    .select("id")
+    .eq("template", "health-check")
+    .eq("status", "sent")
+    .gte("created_at", since)
+    .limit(1);
+  if (error) throw error;
+  if (data && data.length > 0) return { status: "recent" };
+
+  const sent = await sendHealthCheck();
+  if (sent.ok && !sent.mocked) return { status: "sent" };
+  return { status: "failed", error: sent.ok ? "RESEND_API_KEY is not set." : sent.error };
 }

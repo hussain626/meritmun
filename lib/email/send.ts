@@ -574,6 +574,34 @@ export async function sendPaymentConfirmed(input: {
   });
 }
 
+/** Inbox that receives the daily "is sending working?" test email. */
+export const HEALTH_CHECK_EMAIL =
+  process.env.EMAIL_HEALTH_CHECK_TO?.trim() || "webyright@gmail.com";
+
+/**
+ * A short test email sent before retrying failed registration emails. If
+ * Resend refuses it (daily quota reached, key revoked), the retry waits.
+ */
+export async function sendHealthCheck(): Promise<SendResult> {
+  const stamp = new Date().toISOString();
+  return sendMail({
+    template: "health-check",
+    to: HEALTH_CHECK_EMAIL,
+    subject: `MERITMUN III, email check (${stamp.slice(0, 10)})`,
+    text:
+      `Automatic check from meritmun.systemsummit.online at ${stamp}.\n\n` +
+      `Sending works, so registration emails that failed earlier are being sent again now. No action needed.`,
+    html: renderEmail({
+      preheader: "Automatic email check. No action needed.",
+      heading: "Email check",
+      intro: `Automatic check at ${escapeHtml(stamp)}.`,
+      bodyHtml: paragraph(
+        "Sending works, so registration emails that failed earlier are being sent again now. No action needed.",
+      ),
+    }),
+  });
+}
+
 /** Who registrants call or message about payments. */
 export const PAYMENT_HELP_NUMBER = process.env.PAYMENT_HELP_NUMBER?.trim() || "0333 2468178";
 
