@@ -7,6 +7,7 @@
  * Hard rules enforced here regardless of settings:
  *  - never place a P5 seat
  *  - skip paused or unpublished committees and inactive portfolios
+ *  - leave delegates whose first choice is paused unplaced, waiting for it
  *  - one delegate per portfolio, two in a double-delegate committee
  *  - delegates who share a `pairId` are seated together on one portfolio
  */
@@ -46,6 +47,12 @@ export type PlanInput = {
   /** `${delegationId}:${committeeId}` -> members already seated there. */
   delegationCommitteeCounts: ReadonlyMap<string, number>;
   rules: AllotmentRules;
+  /**
+   * Seat each delegate in their first choice or not at all: no second choice,
+   * no fallback. Used when a paused committee is released, so the delegates
+   * kept waiting for it are never moved elsewhere.
+   */
+  firstChoiceOnly?: boolean;
 };
 
 export type PlanResult = {
@@ -212,12 +219,25 @@ export function planAllotments(input: PlanInput): PlanResult {
       }
     }
 
+    // A paused first choice holds the delegate for that committee: they wait
+    // for it to be released instead of going to a later preference.
+    const firstChoice = bySlug.get(lead.committeePrefs[0] ?? "");
+    if (firstChoice?.allotmentsPaused) {
+      fail(
+        unit,
+        `Waiting for ${label(firstChoice)}: their first choice is paused, so they are kept for it and not placed elsewhere.`,
+      );
+      continue;
+    }
+
     const qualifies = (c: CommitteeAdminRecord) => unit.score >= minScoreFor(c, rules);
     const available = (c: CommitteeAdminRecord) =>
       qualifies(c) && underCap(unit, c.id) && freeSeats(c, need).length > 0;
 
     // A pair is committed to its shared first choice (a double-delegate committee).
-    const prefs = (need > 1 ? lead.committeePrefs.slice(0, 1) : lead.committeePrefs)
+    const prefs = (
+      need > 1 || input.firstChoiceOnly ? lead.committeePrefs.slice(0, 1) : lead.committeePrefs
+    )
       .slice(0, rules.preferenceDepth)
       .map((slug) => bySlug.get(slug))
       .filter((c): c is CommitteeAdminRecord => Boolean(c));
@@ -232,7 +252,7 @@ export function planAllotments(input: PlanInput): PlanResult {
         need > 1
           ? `Co-delegates, first choice (${label(committee!)}).`
           : `Preference #${prefIndex + 1} (${label(committee!)}).`;
-    } else if (rules.fallbackMode === "emptiest") {
+    } else if (rules.fallbackMode === "emptiest" && !input.firstChoiceOnly) {
       committee = input.committees
         .filter((c) => (need > 1 ? c.isDoubleDelegate : true))
         .filter(available)
@@ -253,6 +273,14 @@ export function planAllotments(input: PlanInput): PlanResult {
           .join("; ");
         why = `Preferences unavailable${blocked ? ` (${blocked})` : ""}, placed in ${label(committee)}, the committee with the most open seats.`;
       }
+    }
+
+    if (!committee && input.firstChoiceOnly && prefs[0]) {
+      fail(
+        unit,
+        `No eligible seat left in their first choice ${label(prefs[0])} (full, or above their merit). Add countries there or place them by hand.`,
+      );
+      continue;
     }
 
     if (!committee) {

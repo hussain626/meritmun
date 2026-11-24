@@ -387,8 +387,7 @@ function uploadBlock(
     "After paying, upload a screenshot of the transfer using the button below. Finance matches it and confirms your payment.";
   return {
     html: numberedSteps([escapeHtml(lead)], step) + button(uploadUrl, "Upload payment screenshot"),
-    text: `
-Upload it here: `,
+    text: `${lead}\nUpload it here: ${uploadUrl}`,
   };
 }
 
@@ -567,6 +566,79 @@ export async function sendPaymentConfirmed(input: {
 
   return sendMail({
     template: "payment-confirmed",
+    to: input.to,
+    related: input.related,
+    subject,
+    html,
+    text,
+  });
+}
+
+/** Who registrants call or message about payments. */
+export const PAYMENT_HELP_NUMBER = process.env.PAYMENT_HELP_NUMBER?.trim() || "0333 2468178";
+
+/**
+ * Nudge an unpaid registration: the amount, the bank accounts, the private
+ * screenshot upload link, and a number to call with questions.
+ */
+export async function sendPaymentReminder(input: {
+  related?: EmailRelated;
+  to: string;
+  name: string;
+  reference: string;
+  /** Delegate code, or the delegation reference. */
+  paymentReference: string;
+  feeAmount: number;
+  currency: string;
+  bankAccounts: BankAccount[];
+  uploadUrl: string;
+  isDelegation: boolean;
+}): Promise<SendResult> {
+  const banks = bankBlock(input.bankAccounts);
+  const upload = uploadBlock(input.uploadUrl, 3);
+  const fee = formatFee(input.currency, input.feeAmount);
+  const helpDigits = PAYMENT_HELP_NUMBER.replace(/\D/g, "");
+  const whole = input.isDelegation ? " for the whole delegation" : "";
+  const subject = `MERITMUN III, Payment reminder (${input.reference})`;
+
+  const text =
+    `Hello ${input.name},\n\n` +
+    `This is a reminder that your MERITMUN III registration (${input.reference}) is still awaiting payment. ` +
+    `Your seat is only allotted once the payment is confirmed.\n\n` +
+    `Amount due: ${fee}${whole}.\n` +
+    `Use ${input.paymentReference} as the payment reference.\n\n` +
+    `${banks.text}\n\n` +
+    `${upload.text}\n\n` +
+    `Questions about your payment? Call or WhatsApp ${PAYMENT_HELP_NUMBER}.\n\n` +
+    `If you have already paid and uploaded your screenshot, you can ignore this email.\n\n` +
+    `MERITMUN Secretariat`;
+
+  const html = renderEmail({
+    preheader: `Your registration ${input.reference} is awaiting payment of ${fee}.`,
+    heading: "Payment reminder",
+    intro: `Hello ${escapeHtml(input.name)}, your MERITMUN III registration <strong>${escapeHtml(input.reference)}</strong> is still awaiting payment. Your seat is only allotted once the payment is confirmed.`,
+    bodyHtml:
+      detailsTable([
+        ["Reference", input.reference],
+        ["Amount due", fee],
+      ]) +
+      sectionTitle("How to pay") +
+      numberedSteps([
+        `Transfer <strong>${escapeHtml(fee)}</strong>${escapeHtml(whole)} to one of the accounts below.`,
+        `Use <strong>${escapeHtml(input.paymentReference)}</strong> as the payment reference.`,
+      ]) +
+      sectionTitle("Bank accounts") +
+      banks.html +
+      upload.html +
+      sectionTitle("Questions") +
+      paragraph(
+        `Call or WhatsApp <a href="tel:${helpDigits}" style="color:${C.forest};font-weight:700;">${escapeHtml(PAYMENT_HELP_NUMBER)}</a> about anything to do with your payment.`,
+      ) +
+      paragraph("If you have already paid and uploaded your screenshot, you can ignore this email."),
+  });
+
+  return sendMail({
+    template: "payment-reminder",
     to: input.to,
     related: input.related,
     subject,

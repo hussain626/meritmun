@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { Drawer } from "@/components/admin/Drawer";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -23,6 +23,7 @@ import {
   clearAllotment,
   issueAllotment,
   issueAllotments,
+  allotAndSendPausedCommittees,
   releaseHeldAllotments,
   runMeritEngineAction,
   saveManualAllotment,
@@ -83,7 +84,7 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function StatusCell({ row }: { row: AllotmentRow }) {
+function StatusCell({ row, waitingFor }: { row: AllotmentRow; waitingFor: string | null }) {
   const status = rowStatus(row);
   const emailPending =
     row.allotment?.status === "confirmed" && !row.allotment.emailSentAt;
@@ -102,7 +103,9 @@ function StatusCell({ row }: { row: AllotmentRow }) {
         : "Issued"
       : status === "draft"
         ? "Draft"
-        : row.meritNote
+        : waitingFor
+          ? `Waiting for ${waitingFor}`
+          : row.meritNote
           ? "Needs EB"
           : "Awaiting merit";
   return (
@@ -132,6 +135,7 @@ export function AllotmentsClient({
   const [runOpen, setRunOpen] = useState(false);
   const [issueOpen, setIssueOpen] = useState(false);
   const [releaseId, setReleaseId] = useState<string | null>(null);
+  const [allotIds, setAllotIds] = useState<string[] | null>(null);
   const [selected, setSelected] = useState<AllotmentRow | null>(null);
   const [committeeId, setCommitteeId] = useState("");
   const [portfolioId, setPortfolioId] = useState("");
@@ -144,6 +148,30 @@ export function AllotmentsClient({
   const heldCommittees = useMemo(
     () => new Set(committees.filter((c) => c.allotmentEmailsHeld).map((c) => c.id)),
     [committees],
+  );
+
+  // A paid delegate with no seat whose first choice is paused is being kept
+  // for that committee; the engine will not move them to a later choice.
+  const pausedBySlug = useMemo(
+    () => new Map(committees.filter((c) => c.allotmentsPaused).map((c) => [c.slug, c])),
+    [committees],
+  );
+  const waitingFor = useCallback(
+    (row: AllotmentRow): string | null => {
+      if (row.allotment || row.delegate.paymentStatus !== "confirmed") return null;
+      return pausedBySlug.get(row.delegate.committeePrefs[0] ?? "")?.abbr ?? null;
+    },
+    [pausedBySlug],
+  );
+  const pausedWaiting = useMemo(
+    () =>
+      committees
+        .filter((c) => c.allotmentsPaused)
+        .map((c) => ({
+          committee: c,
+          waiting: rows.filter((r) => waitingFor(r) === c.abbr).length,
+        })),
+    [committees, rows, waitingFor],
   );
 
   const counts = useMemo(() => {
@@ -160,7 +188,7 @@ export function AllotmentsClient({
     for (const row of rows) {
       const status = rowStatus(row);
       out[status] += 1;
-      if (status === "awaiting" && row.meritNote) out.needsEb += 1;
+      if (status === "awaiting" && row.meritNote && !waitingFor(row)) out.needsEb += 1;
       const unsent =
         row.allotment != null && (status === "draft" || !row.allotment.emailSentAt);
       if (!unsent) continue;
@@ -172,7 +200,7 @@ export function AllotmentsClient({
       if (status !== "draft") out.emailPending += 1;
     }
     return out;
-  }, [rows, heldCommittees]);
+  }, [rows, heldCommittees, waitingFor]);
 
   // Drafts per held committee, for the release banner.
   const heldDrafts = useMemo(
@@ -365,6 +393,57 @@ export function AllotmentsClient({
         >
           {message}
         </p>
+      ) : null}
+
+      {pausedWaiting.length > 0 ? (
+        <section className="flex flex-col gap-3 rounded-sm border border-line bg-surface px-4 py-3 shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-fg">Paused committees</p>
+              <p className="mt-0.5 max-w-[70ch] text-xs text-fg-muted">
+                Delegates whose first choice is paused are kept for it: the engine never moves
+                them to their second choice. When you are ready, Allot &amp; send seats them in
+                that committee and emails their allotments.
+              </p>
+            </div>
+            {canMutate && pausedWaiting.length > 1 ? (
+              <Button
+                variant="primary"
+                size="sm"
+                iconStart={<Mail className="size-4" />}
+                disabled={pending}
+                onClick={() => setAllotIds(pausedWaiting.map((p) => p.committee.id))}
+              >
+                Allot &amp; send all ({pausedWaiting.map((p) => p.committee.abbr).join(", ")})
+              </Button>
+            ) : null}
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {pausedWaiting.map(({ committee, waiting }) => (
+              <li
+                key={committee.id}
+                className="flex items-center gap-3 rounded-sm border border-line bg-surface-inset px-3 py-2"
+              >
+                <span className="text-sm">
+                  <span className="font-semibold text-fg">{committee.abbr}</span>{" "}
+                  <span className="text-fg-muted">{waiting} waiting</span>
+                </span>
+                {canMutate ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-8 px-2 text-xs"
+                    iconStart={<Mail className="size-3.5" />}
+                    disabled={pending}
+                    onClick={() => setAllotIds([committee.id])}
+                  >
+                    Allot &amp; send
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       {heldDrafts.length > 0 ? (
@@ -622,7 +701,7 @@ export function AllotmentsClient({
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <StatusCell row={row} />
+                      <StatusCell row={row} waitingFor={waitingFor(row)} />
                     </td>
                     <td className="px-4 py-3">
                       {canMutate ? (
@@ -863,6 +942,19 @@ export function AllotmentsClient({
         title="Issue allotments?"
         description={`Confirms ${counts.toIssue - counts.emailPending} draft${counts.toIssue - counts.emailPending === 1 ? "" : "s"}${counts.emailPending ? ` and retries ${counts.emailPending} failed email${counts.emailPending === 1 ? "" : "s"}` : ""}${committeeFilter ? ` in ${committeeNameById(committeeFilter)}` : ""}, emailing each delegate their committee and country.${counts.held > 0 ? ` ${counts.held} seat${counts.held === 1 ? "" : "s"} in committees on hold (${heldDrafts.map((h) => h.committee.abbr).join(", ")}) stay drafts.` : ""}`}
         confirmLabel="Issue & email"
+        loading={pending}
+      />
+
+      <ConfirmDialog
+        open={allotIds !== null}
+        onClose={() => setAllotIds(null)}
+        onConfirm={() => {
+          const ids = allotIds;
+          if (ids) run(() => allotAndSendPausedCommittees(ids), () => setAllotIds(null));
+        }}
+        title={`Allot & send ${(allotIds ?? []).map(committeeNameById).join(" and ")}?`}
+        description={`Resumes ${(allotIds ?? []).map(committeeNameById).join(" and ")}, seats every paid delegate waiting for ${(allotIds ?? []).length > 1 ? "them" : "it"} in their first choice only (anyone who does not fit stays for EB to place by hand), then emails every allotment in ${(allotIds ?? []).length > 1 ? "these committees" : "this committee"}.`}
+        confirmLabel="Allot & email"
         loading={pending}
       />
 

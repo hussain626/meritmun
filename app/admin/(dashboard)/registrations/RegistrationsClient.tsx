@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { Drawer } from "@/components/admin/Drawer";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { PaymentReminderButton } from "@/components/admin/PaymentReminderButton";
 import { Pagination } from "@/components/admin/Pagination";
 import { RegistrationGateCard } from "@/components/admin/RegistrationGateCard";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -345,6 +346,7 @@ export function RegistrationsClient({
       <PageHeader
         title="Registrations"
         description="Search, filter, and action payments for delegates and delegations."
+        actions={canMutate ? <PaymentReminderButton onMessage={setMessage} /> : undefined}
       />
 
       <RegistrationGateCard

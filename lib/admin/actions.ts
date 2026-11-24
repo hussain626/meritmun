@@ -43,6 +43,7 @@ import {
   sendQueryReply,
   sendBroadcast,
   sendPresidentMail,
+  sendPaymentReminder,
   sendRegistrationConfirmation,
 } from "@/lib/email/send";
 import { runMeritEngineAction } from "@/lib/admin/allotment-actions";
@@ -992,6 +993,107 @@ export async function resendRegistrationEmail(
   } catch (error) {
     console.warn("[meritmun/admin] resendRegistrationEmail", error);
     return { ok: false, message: "Could not resend the registration email." };
+  }
+}
+
+export type ReminderTarget = { kind: "delegate" | "delegation"; id: string; name: string };
+
+/**
+ * Registrations to remind about payment: individuals and delegations that are
+ * still pending and have not uploaded a screenshot. Delegation members and
+ * co-delegates paid for by someone else are covered by their payer.
+ */
+export async function listPaymentReminderTargets(): Promise<
+  { ok: true; targets: ReminderTarget[] } | { ok: false; message: string }
+> {
+  const auth = await authorizeAction(STAFF, "send payment reminders");
+  if (!auth.ok) return auth;
+  try {
+    const [delegates, delegations] = await Promise.all([listDelegates(), listDelegations()]);
+    const targets: ReminderTarget[] = [
+      ...delegations
+        .filter((g) => g.paymentStatus === "pending" && !g.paymentProofPath)
+        .map((g) => ({ kind: "delegation" as const, id: g.id, name: g.institutionName })),
+      ...delegates
+        .filter(
+          (d) =>
+            !d.delegationId &&
+            !d.paidBy &&
+            d.paymentStatus === "pending" &&
+            !d.paymentProofPath,
+        )
+        .map((d) => ({ kind: "delegate" as const, id: d.id, name: d.fullName })),
+    ];
+    return { ok: true, targets };
+  } catch (error) {
+    console.warn("[meritmun/admin] listPaymentReminderTargets", error);
+    return { ok: false, message: "Could not load unpaid registrations." };
+  }
+}
+
+/** Email one unpaid registration its payment reminder. */
+export async function sendPaymentReminderTo(
+  kind: "delegate" | "delegation",
+  id: string,
+): Promise<{ ok: boolean; message: string }> {
+  const auth = await authorizeAction(STAFF, "send payment reminders");
+  if (!auth.ok) return auth;
+  try {
+    const [pricing, banks, delegates] = await Promise.all([
+      getPricing(),
+      listBankAccounts(),
+      listDelegates(),
+    ]);
+    const active = banks.filter((b) => b.isActive);
+
+    if (kind === "delegate") {
+      const delegate = delegates.find((d) => d.id === id);
+      if (!delegate) return { ok: false, message: "Delegate not found." };
+      if (delegate.paymentStatus !== "pending") {
+        return { ok: true, message: `${delegate.fullName} is no longer pending, skipped.` };
+      }
+      const sent = await sendPaymentReminder({
+        to: delegate.email,
+        name: delegate.fullName,
+        reference: delegate.reference,
+        paymentReference: delegate.delegateCode,
+        feeAmount: owedAmount(delegate.quotedAmount, delegate.feeType, pricing, delegate.withSocial ?? true),
+        currency: pricing.currency,
+        bankAccounts: active,
+        uploadUrl: paymentUploadUrl("delegate", id),
+        isDelegation: false,
+        related: { type: "delegate", id },
+      });
+      return { ok: sent.ok, message: `${delegate.email}: ${deliveryNote(sent)}` };
+    }
+
+    const delegation = (await listDelegations()).find((g) => g.id === id);
+    if (!delegation) return { ok: false, message: "Delegation not found." };
+    if (delegation.paymentStatus !== "pending") {
+      return { ok: true, message: `${delegation.institutionName} is no longer pending, skipped.` };
+    }
+    const roster = delegates.filter((d) => d.delegationId === id);
+    const total = owedAmountTotal(
+      delegation.quotedAmount,
+      roster.reduce((sum, m) => sum + owedAmount(m.quotedAmount, m.feeType, pricing, m.withSocial ?? true), 0) +
+        pricing.delegationFee,
+    );
+    const sent = await sendPaymentReminder({
+      to: delegation.headEmail,
+      name: delegation.headName,
+      reference: delegation.reference,
+      paymentReference: delegation.reference,
+      feeAmount: total,
+      currency: pricing.currency,
+      bankAccounts: active,
+      uploadUrl: paymentUploadUrl("delegation", id),
+      isDelegation: true,
+      related: { type: "delegation", id },
+    });
+    return { ok: sent.ok, message: `${delegation.headEmail}: ${deliveryNote(sent)}` };
+  } catch (error) {
+    console.warn("[meritmun/admin] sendPaymentReminderTo", error);
+    return { ok: false, message: "Could not send the reminder." };
   }
 }
 

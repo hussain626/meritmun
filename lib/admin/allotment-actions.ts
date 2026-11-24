@@ -112,6 +112,8 @@ export type MeritRunOptions = {
    * order instead of going to whoever paid first, without re-scoring everyone.
    */
   reuseScores?: boolean;
+  /** Seat delegates in their first choice only, never a later one. */
+  firstChoiceOnly?: boolean;
 };
 
 /**
@@ -200,6 +202,7 @@ export async function runMeritEngineAction(
     held: heldSeats(kept, state.delegates),
     delegationCommitteeCounts,
     rules: state.rules,
+    firstChoiceOnly: options.firstChoiceOnly,
   });
 
   const stamp = nowIso();
@@ -309,9 +312,12 @@ export async function runMeritEngineAction(
   }
 
   revalidateAllotments();
+  const waiting = plan.unplaced.filter((u) => u.reason.startsWith("Waiting for")).length;
+  const needsEb = plan.unplaced.length - waiting;
   const parts = [
     `Seated ${plan.placements.length} of ${eligible.length} delegate${eligible.length === 1 ? "" : "s"} as drafts`,
-    plan.unplaced.length > 0 ? `${plan.unplaced.length} need EB placement` : null,
+    waiting > 0 ? `${waiting} kept waiting for a paused first choice` : null,
+    needsEb > 0 ? `${needsEb} need EB placement` : null,
     scored.source === "ai"
       ? `scored by Gemini (${scored.calls} call${scored.calls === 1 ? "" : "s"})`
       : "scored by the built-in heuristic",
@@ -804,7 +810,7 @@ export async function setCommitteeAllotmentsPaused(
     revalidatePath("/admin/committees");
     return ok(
       paused
-        ? "Paused, the merit engine will skip this committee."
+        ? "Paused. The merit engine skips this committee, and delegates whose first choice it is wait for it instead of going to their second choice."
         : "Resumed, the merit engine will fill this committee again.",
     );
   } catch (error) {
@@ -864,6 +870,91 @@ export async function releaseHeldAllotments(committeeId: string): Promise<Action
   const lifted = await setCommitteeAllotmentEmailsHeld(committeeId, false);
   if (!lifted.ok) return lifted;
   return issueAllotments(committeeId);
+}
+
+/**
+ * Release paused committees (e.g. HCC and HBCC) in one go: resume them, seat
+ * the paid delegates who were kept waiting for them in their first choice only,
+ * then email every draft in those committees.
+ */
+export async function allotAndSendPausedCommittees(
+  committeeIds: string[],
+): Promise<ActionResult> {
+  const auth = await requireMutator();
+  if (!auth.ok) return fail(auth.message);
+  if (committeeIds.length === 0) return fail("Choose a committee to release.");
+
+  let state: AllotmentState;
+  try {
+    state = isSupabaseConfigured() ? await loadAllotmentState(await createClient()) : demoState();
+  } catch (error) {
+    console.warn("[meritmun/admin] allotAndSendPausedCommittees load", error);
+    return fail("Could not load allotments.");
+  }
+  const committees = state.committees.filter((c) => committeeIds.includes(c.id));
+  if (committees.length === 0) return fail("Committee not found.");
+  const slugs = new Set(committees.map((c) => c.slug));
+  const names = committees.map((c) => c.abbr).join(" and ");
+
+  // Who was waiting: paid, no seat yet, first choice one of these committees.
+  const seated = new Set(state.allotments.map((a) => a.delegateId));
+  const waiting = state.delegates
+    .filter(
+      (d) =>
+        d.paymentStatus === "confirmed" &&
+        !seated.has(d.id) &&
+        slugs.has(d.committeePrefs[0] ?? ""),
+    )
+    .map((d) => d.id);
+
+  // Resume the committees (and lift any email hold) before seating anyone.
+  for (const committee of committees) {
+    if (!isSupabaseConfigured()) {
+      const row = getDemoStore().committees.find((c) => c.id === committee.id);
+      if (row) {
+        row.allotmentsPaused = false;
+        row.allotmentEmailsHeld = false;
+      }
+      continue;
+    }
+    try {
+      const client = await createClient();
+      const { error } = await client
+        .from("committees")
+        .update({ allotments_paused: false, allotment_emails_held: false, updated_at: nowIso() })
+        .eq("id", committee.id);
+      if (error) throw error;
+    } catch (error) {
+      console.warn("[meritmun/admin] allotAndSendPausedCommittees resume", error);
+      return fail(`Could not resume ${committee.abbr}. Run migration 015 if the column is missing.`);
+    }
+  }
+
+  const parts: string[] = [];
+  if (waiting.length > 0) {
+    const run = await runMeritEngineAction({
+      delegateIds: waiting,
+      keepDrafts: true,
+      firstChoiceOnly: true,
+    });
+    parts.push(run.message.replace(/\.$/, ""));
+    if (!run.ok) return fail(`${names} resumed, but seating failed: ${run.message}`);
+  }
+
+  let sent = 0;
+  const problems: string[] = [];
+  for (const committee of committees) {
+    const issued = await issueAllotments(committee.id);
+    const match = issued.message.match(/^Issued (\d+)/);
+    if (match) sent += Number(match[1]);
+    if (!issued.ok) problems.push(`${committee.abbr}: ${issued.message}`);
+  }
+
+  revalidateAllotments();
+  revalidatePath("/admin/committees");
+  parts.push(`emailed ${sent} allotment${sent === 1 ? "" : "s"} in ${names}`);
+  const message = `${names} released. ${parts.join(" · ")}.${problems.length ? ` ${problems.join(" ")}` : ""}`;
+  return { ok: problems.length === 0, message };
 }
 
 /* ── Attendance ──────────────────────────────────────────────────────────── */
