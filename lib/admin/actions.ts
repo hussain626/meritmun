@@ -38,17 +38,16 @@ import {
 } from "@/lib/admin/team";
 import {
   deliveryNote,
-  sendDelegationRegistrationConfirmation,
   sendPaymentConfirmed,
   sendQueryReply,
   sendBroadcast,
   sendPresidentMail,
   sendPaymentReminder,
-  sendRegistrationConfirmation,
 } from "@/lib/email/send";
 import { runMeritEngineAction } from "@/lib/admin/allotment-actions";
 import { listFinanceRows } from "@/lib/admin/finances";
 import { paymentUploadUrl } from "@/lib/payment-link";
+import { sendRegistrationEmailFor } from "@/lib/registration-email";
 import {
   isPdfProof,
   proofUrl,
@@ -929,8 +928,7 @@ export async function resendRegistrationEmail(
   if (!auth.ok) return auth;
 
   try {
-    const [pricing, banks] = await Promise.all([getPricing(), listBankAccounts()]);
-    const active = banks.filter((b) => b.isActive);
+    const [pricing, bankAccounts] = await Promise.all([getPricing(), listBankAccounts()]);
     const store = isSupabaseConfigured() ? null : getDemoStore();
 
     let delegate: DelegateRecord | undefined;
@@ -949,43 +947,20 @@ export async function resendRegistrationEmail(
     if (!delegate) return { ok: false, message: "Delegate not found." };
 
     if (!delegate.delegationId) {
-      const sent = await sendRegistrationConfirmation({
-        to: delegate.email,
-        fullName: delegate.fullName,
-        reference: delegate.reference,
-        delegateCode: delegate.delegateCode,
-        feeAmount: owedAmount(delegate.quotedAmount, delegate.feeType, pricing, delegate.withSocial ?? true),
-        currency: pricing.currency,
-        bankAccounts: active,
-        uploadUrl: paymentUploadUrl("delegate", id),
-        related: { type: "delegate", id },
-      });
+      const sent = await sendRegistrationEmailFor(
+        { kind: "delegate", delegate },
+        { pricing, bankAccounts, delegates: [] },
+      );
       return { ok: sent.ok, message: deliveryNote(sent) };
     }
 
     const delegations = await listDelegations();
     const delegation = delegations.find((d) => d.id === delegate.delegationId);
     if (!delegation) return { ok: false, message: "Delegation not found." };
-    const roster = (await listDelegates()).filter(
-      (d) => d.delegationId === delegation.id,
+    const sent = await sendRegistrationEmailFor(
+      { kind: "delegation", delegation },
+      { pricing, bankAccounts, delegates: await listDelegates() },
     );
-    const total = owedAmountTotal(
-      delegation.quotedAmount,
-      roster.reduce((sum, m) => sum + owedAmount(m.quotedAmount, m.feeType, pricing, m.withSocial ?? true), 0) +
-        pricing.delegationFee,
-    );
-    const sent = await sendDelegationRegistrationConfirmation({
-      to: delegation.headEmail,
-      headName: delegation.headName,
-      institutionName: delegation.institutionName,
-      reference: delegation.reference,
-      members: roster.map((m) => ({ fullName: m.fullName, delegateCode: m.delegateCode })),
-      feeAmount: total,
-      currency: pricing.currency,
-      bankAccounts: active,
-      uploadUrl: paymentUploadUrl("delegation", delegation.id),
-      related: { type: "delegation", id: delegation.id },
-    });
     return {
       ok: sent.ok,
       message: `Delegation email to ${delegation.headEmail}: ${deliveryNote(sent)}`,

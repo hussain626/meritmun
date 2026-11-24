@@ -75,7 +75,7 @@ async function withSupabase<T>(
   }
 }
 
-function mapPricing(row: Record<string, unknown>): PricingSettings {
+export function mapPricing(row: Record<string, unknown>): PricingSettings {
   return {
     id: Number(row.id),
     currency: "PKR",
@@ -166,7 +166,7 @@ export function mapDelegateRow(row: Record<string, unknown>): DelegateRecord {
   };
 }
 
-function mapDelegation(row: Record<string, unknown>): DelegationRecord {
+export function mapDelegation(row: Record<string, unknown>): DelegationRecord {
   return {
     id: String(row.id),
     reference: String(row.reference),
@@ -442,6 +442,21 @@ export async function getPublicAnnouncement(): Promise<PublicAnnouncement | null
   }
 }
 
+export function mapBankAccount(r: Record<string, unknown>): BankAccount {
+  return {
+    id: String(r.id),
+    bankName: String(r.bank_name),
+    accountTitle: String(r.account_title),
+    accountNumber: String(r.account_number),
+    iban: r.iban == null ? null : String(r.iban),
+    branch: r.branch == null ? null : String(r.branch),
+    instructions: r.instructions == null ? null : String(r.instructions),
+    isActive: Boolean(r.is_active),
+    sortOrder: Number(r.sort_order),
+    createdAt: String(r.created_at),
+  };
+}
+
 export async function listBankAccounts(): Promise<BankAccount[]> {
   return withSupabase(
     "listBankAccounts",
@@ -451,21 +466,7 @@ export async function listBankAccounts(): Promise<BankAccount[]> {
         .select("*")
         .order("sort_order", { ascending: true });
       if (error) throw error;
-      return (data ?? []).map((row) => {
-        const r = row as Record<string, unknown>;
-        return {
-          id: String(r.id),
-          bankName: String(r.bank_name),
-          accountTitle: String(r.account_title),
-          accountNumber: String(r.account_number),
-          iban: r.iban == null ? null : String(r.iban),
-          branch: r.branch == null ? null : String(r.branch),
-          instructions: r.instructions == null ? null : String(r.instructions),
-          isActive: Boolean(r.is_active),
-          sortOrder: Number(r.sort_order),
-          createdAt: String(r.created_at),
-        };
-      });
+      return (data ?? []).map((row) => mapBankAccount(row as Record<string, unknown>));
     },
     getDemoStore().bankAccounts,
     [],
