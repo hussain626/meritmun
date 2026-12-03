@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import {
   addPortfolios,
+  removeAllPortfolios,
   removePortfolio,
   updatePortfolio,
 } from "@/lib/admin/actions";
@@ -42,6 +43,7 @@ export function PortfolioManager({
   );
   const [message, setMessage] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<Portfolio | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const sorted = useMemo(
@@ -98,6 +100,17 @@ export function PortfolioManager({
             </span>
           </h2>
         )}
+        {canEdit && sorted.length > 0 ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-xs text-danger-fg"
+            disabled={pending}
+            onClick={() => setClearOpen(true)}
+          >
+            Remove all
+          </Button>
+        ) : null}
       </div>
       <p className="text-xs text-fg-faint">
         Countries and entities that can be allotted in this committee. P5 seats
@@ -314,6 +327,20 @@ export function PortfolioManager({
           </table>
         </div>
       )}
+
+      <ConfirmDialog
+        open={clearOpen}
+        onClose={() => setClearOpen(false)}
+        title="Remove every country?"
+        description={`Clears all ${sorted.length} countries from this committee's allotment list. Any a delegate already holds are deactivated instead.`}
+        confirmLabel="Remove all"
+        tone="danger"
+        loading={pending}
+        onConfirm={() => {
+          setClearOpen(false);
+          runAction(() => removeAllPortfolios(committeeId));
+        }}
+      />
 
       <ConfirmDialog
         open={removeTarget !== null}

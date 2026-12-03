@@ -1969,7 +1969,18 @@ export async function removePortfolio(
       };
     }
 
-    const { error } = await client.from("portfolios").delete().eq("id", id);
+    // RLS turns a blocked delete into "0 rows, no error", so check it went.
+    const { data: deleted, error } = await client
+      .from("portfolios")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (!error && !deleted?.length) {
+      return {
+        ok: false,
+        message: `${countryName} was not removed: your account is not allowed to delete countries in the database. An admin can remove it, or run migration 016 if you use the Academics role.`,
+      };
+    }
     if (error) {
       if (error.code === "23503") {
         const { error: deactivateError } = await client
@@ -1992,6 +2003,88 @@ export async function removePortfolio(
     console.warn("[meritmun/admin] removePortfolio", error);
     return { ok: false, message: "Could not remove that country." };
   }
+}
+
+/**
+ * Clear a committee's country list. Countries a delegate still holds are
+ * deactivated instead of deleted, so no seat is lost.
+ */
+export async function removeAllPortfolios(
+  committeeId: string,
+): Promise<{ ok: boolean; message: string }> {
+  const auth = await authorizeAction(ACADEMIC_ROLES, "edit country lists");
+  if (!auth.ok) return auth;
+
+  if (!isSupabaseConfigured()) {
+    const store = getDemoStore();
+    const mine = store.portfolios.filter((p) => p.committeeId === committeeId);
+    const held = new Set(store.allotments.map((a) => a.portfolioId));
+    for (const p of mine) if (held.has(p.id)) p.isActive = false;
+    store.portfolios = store.portfolios.filter(
+      (p) => p.committeeId !== committeeId || held.has(p.id),
+    );
+    const kept = mine.filter((p) => held.has(p.id)).length;
+    revalidateCommittee(committeeId);
+    return { ok: true, message: describeClear(mine.length - kept, kept) };
+  }
+
+  try {
+    const client = await createClient();
+    const { data: rows, error: listError } = await client
+      .from("portfolios")
+      .select("id")
+      .eq("committee_id", committeeId);
+    if (listError) throw listError;
+    const ids = (rows ?? []).map((r) => String(r.id));
+    if (ids.length === 0) return { ok: true, message: "The country list is already empty." };
+
+    const { data: taken, error: takenError } = await client
+      .from("allotments")
+      .select("portfolio_id")
+      .in("portfolio_id", ids);
+    if (takenError) throw takenError;
+    const held = new Set((taken ?? []).map((r) => String(r.portfolio_id)));
+    const free = ids.filter((id) => !held.has(id));
+
+    let removed = 0;
+    if (free.length > 0) {
+      const { data: deleted, error } = await client
+        .from("portfolios")
+        .delete()
+        .in("id", free)
+        .select("id");
+      if (error) throw error;
+      removed = deleted?.length ?? 0;
+      if (removed === 0) {
+        return {
+          ok: false,
+          message:
+            "Nothing was removed: your account is not allowed to delete countries in the database. An admin can do it, or run migration 016 if you use the Academics role.",
+        };
+      }
+    }
+    if (held.size > 0) {
+      const { error } = await client
+        .from("portfolios")
+        .update({ is_active: false })
+        .in("id", [...held]);
+      if (error) throw error;
+    }
+    revalidateCommittee(committeeId);
+    return { ok: true, message: describeClear(removed, held.size) };
+  } catch (error) {
+    console.warn("[meritmun/admin] removeAllPortfolios", error);
+    return { ok: false, message: "Could not clear the country list." };
+  }
+}
+
+function describeClear(removed: number, kept: number): string {
+  return (
+    `Removed ${removed} countr${removed === 1 ? "y" : "ies"}.` +
+    (kept
+      ? ` ${kept} still held by a delegate ${kept === 1 ? "was" : "were"} deactivated instead.`
+      : "")
+  );
 }
 
 export type AnnouncementSaveInput = {
