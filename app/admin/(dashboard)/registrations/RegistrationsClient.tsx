@@ -38,6 +38,9 @@ import {
   titleCase,
 } from "@/lib/utils";
 
+/** "Send payment reminders" is switched off for now; set true to bring it back. */
+const PAYMENT_REMINDERS_ENABLED = false;
+
 type Tab = "delegates" | "delegations";
 
 type RegistrationsClientProps = {
@@ -346,7 +349,11 @@ export function RegistrationsClient({
       <PageHeader
         title="Registrations"
         description="Search, filter, and action payments for delegates and delegations."
-        actions={canMutate ? <PaymentReminderButton onMessage={setMessage} /> : undefined}
+        actions={
+          canMutate && PAYMENT_REMINDERS_ENABLED ? (
+            <PaymentReminderButton onMessage={setMessage} />
+          ) : undefined
+        }
       />
 
       <RegistrationGateCard
