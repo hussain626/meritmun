@@ -318,21 +318,40 @@ function ReferenceRow({
           <td colSpan={COLUMNS.length} className="px-3 py-3">
             <ul className="flex flex-col divide-y divide-line">
               {r.items.map((i) => (
-                <li
-                  key={`${i.kind}-${i.id}`}
-                  className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-fg">{i.name}</p>
-                    <p className="text-xs text-fg-faint">
-                      <span className="font-mono">{i.code}</span> ·{" "}
-                      {i.kind === "delegate" ? "Individual" : "Delegation"}
-                      {i.kind === "delegate" ? ` · ${i.institution}` : ""} ·{" "}
-                      {i.delegates} delegate{i.delegates === 1 ? "" : "s"} · {formatAdminDate(i.createdAt)}
-                      {i.referredBy !== r.name ? ` · typed "${i.referredBy}"` : ""}
-                    </p>
+                <li key={`${i.kind}-${i.id}`} className="py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                    <div className="min-w-0">
+                      <p className="font-medium text-fg">{i.name}</p>
+                      <p className="text-xs text-fg-faint">
+                        <span className="font-mono">{i.code}</span> ·{" "}
+                        {i.kind === "delegate" ? "Individual" : "Delegation"}
+                        {i.kind === "delegate" ? ` · ${i.institution}` : ""} ·{" "}
+                        {i.delegates} delegate{i.delegates === 1 ? "" : "s"} · {formatAdminDate(i.createdAt)}
+                        {i.referredBy !== r.name ? ` · typed "${i.referredBy}"` : ""}
+                      </p>
+                    </div>
+                    <StatusBadge kind="payment" status={i.paymentStatus} />
                   </div>
-                  <StatusBadge kind="payment" status={i.paymentStatus} />
+                  {i.members?.length ? (
+                    <ul
+                      aria-label={`${i.name} members`}
+                      className="mt-2 ml-3 flex flex-col divide-y divide-line border-l-2 border-line pl-4"
+                    >
+                      {i.members.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-1.5"
+                        >
+                          <p className="min-w-0 text-sm text-fg">
+                            {m.name}
+                            {m.isHead ? <span className="text-fg-faint"> (head)</span> : null}
+                            <span className="ml-2 font-mono text-xs text-fg-faint">{m.code}</span>
+                          </p>
+                          <StatusBadge kind="payment" status={m.paymentStatus} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </li>
               ))}
             </ul>

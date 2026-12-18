@@ -15,6 +15,16 @@ export type ReferredRegistration = {
   createdAt: string;
   /** Exactly as typed on the form. */
   referredBy: string;
+  /** For a delegation: the members counted under this reference. */
+  members?: ReferredMember[];
+};
+
+export type ReferredMember = {
+  id: string;
+  name: string;
+  code: string;
+  paymentStatus: PaymentStatus;
+  isHead: boolean;
 };
 
 /** Everyone who named the same reference (matched ignoring case and spacing). */
@@ -100,13 +110,19 @@ export function buildReferenceReport(
     // A member with their own reference (e.g. a roster entered by hand from a
     // sheet) counts under it; the rest count under the delegation's.
     const members = delegates.filter((d) => d.delegationId === g.id);
-    const byReference = new Map<string, { referredBy: string; count: number }>();
+    const byReference = new Map<string, { referredBy: string; members: ReferredMember[] }>();
     for (const m of members) {
       const value = (m.referredBy?.trim() || g.referredBy?.trim()) ?? "";
       if (!value) continue;
       const key = keyOf(value);
-      const entry = byReference.get(key) ?? { referredBy: value, count: 0 };
-      entry.count += 1;
+      const entry = byReference.get(key) ?? { referredBy: value, members: [] };
+      entry.members.push({
+        id: m.id,
+        name: m.fullName,
+        code: m.delegateCode,
+        paymentStatus: m.paymentStatus,
+        isHead: Boolean(m.isHeadDelegate),
+      });
       byReference.set(key, entry);
     }
 
@@ -115,8 +131,16 @@ export function buildReferenceReport(
       if (value) referred.push({ ...row, referredBy: value });
       continue;
     }
-    for (const { referredBy, count } of byReference.values()) {
-      referred.push({ ...row, delegates: count, referredBy });
+    for (const { referredBy, members: counted } of byReference.values()) {
+      referred.push({
+        ...row,
+        delegates: counted.length,
+        referredBy,
+        // Head first, then by name.
+        members: counted.sort(
+          (a, b) => Number(b.isHead) - Number(a.isHead) || a.name.localeCompare(b.name),
+        ),
+      });
     }
   }
 
@@ -140,7 +164,12 @@ export function buildReferenceReport(
     if (row.kind === "delegate") group.individuals += 1;
     else group.delegations += 1;
     group.delegates += row.delegates;
-    if (row.paymentStatus === "confirmed") group.paidDelegates += row.delegates;
+    // Members are paid one by one; without a roster, the registration's status.
+    group.paidDelegates += row.members
+      ? row.members.filter((m) => m.paymentStatus === "confirmed").length
+      : row.paymentStatus === "confirmed"
+        ? row.delegates
+        : 0;
     group.items.push(row);
     group.spellings.set(row.referredBy, (group.spellings.get(row.referredBy) ?? 0) + 1);
     groups.set(key, group);
