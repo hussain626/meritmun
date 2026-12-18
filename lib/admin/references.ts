@@ -45,8 +45,9 @@ function keyOf(value: string): string {
 }
 
 /**
- * Group registrations by who referred them. Delegation members and co-delegates
- * paid for by someone else count under their payer's reference.
+ * Group registrations by who referred them. Co-delegates paid for by someone
+ * else count under their payer's reference; delegation members under their
+ * own reference if they have one, else the delegation's.
  */
 export function buildReferenceReport(
   delegates: DelegateRecord[],
@@ -84,19 +85,39 @@ export function buildReferenceReport(
     );
   }
   for (const g of delegations) {
-    push(
-      {
-        kind: "delegation",
-        id: g.id,
-        name: g.institutionName,
-        code: g.reference,
-        institution: g.institutionName,
-        delegates: rosters.get(g.id) ?? g.delegationSize,
-        paymentStatus: g.paymentStatus,
-        createdAt: g.createdAt,
-      },
-      g.referredBy,
-    );
+    const row = {
+      kind: "delegation" as const,
+      id: g.id,
+      name: g.institutionName,
+      code: g.reference,
+      institution: g.institutionName,
+      delegates: rosters.get(g.id) ?? g.delegationSize,
+      paymentStatus: g.paymentStatus,
+      createdAt: g.createdAt,
+    };
+    registrations.push(row);
+
+    // A member with their own reference (e.g. a roster entered by hand from a
+    // sheet) counts under it; the rest count under the delegation's.
+    const members = delegates.filter((d) => d.delegationId === g.id);
+    const byReference = new Map<string, { referredBy: string; count: number }>();
+    for (const m of members) {
+      const value = (m.referredBy?.trim() || g.referredBy?.trim()) ?? "";
+      if (!value) continue;
+      const key = keyOf(value);
+      const entry = byReference.get(key) ?? { referredBy: value, count: 0 };
+      entry.count += 1;
+      byReference.set(key, entry);
+    }
+
+    if (members.length === 0) {
+      const value = g.referredBy?.trim();
+      if (value) referred.push({ ...row, referredBy: value });
+      continue;
+    }
+    for (const { referredBy, count } of byReference.values()) {
+      referred.push({ ...row, delegates: count, referredBy });
+    }
   }
 
   const groups = new Map<string, ReferenceSummary & { spellings: Map<string, number> }>();
@@ -137,7 +158,8 @@ export function buildReferenceReport(
 
   return {
     references,
-    referredRegistrations: referred.length,
+    // A delegation split across references still counts once.
+    referredRegistrations: new Set(referred.map((r) => `${r.kind}-${r.id}`)).size,
     totalRegistrations: registrations.length,
   };
 }
