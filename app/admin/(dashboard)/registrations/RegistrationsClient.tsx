@@ -454,6 +454,16 @@ export function RegistrationsClient({
         >
           Export CSV
         </Button>
+        {tab === "delegations" && canMutate ? (
+          <Button
+            variant="outline"
+            size="sm"
+            iconStart={<Download className="size-4" />}
+            onClick={() => window.open("/admin/delegation-allotments", "_blank", "noopener")}
+          >
+            Export allotments
+          </Button>
+        ) : null}
       </div>
 
       {tab === "delegates" ? (
@@ -777,6 +787,21 @@ export function RegistrationsClient({
         footer={
           selectedDelegation && canPay ? (
             <>
+              {canMutate ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    window.open(
+                      `/admin/delegation-allotments?delegation=${selectedDelegation.id}`,
+                      "_blank",
+                      "noopener",
+                    )
+                  }
+                >
+                  Allotments
+                </Button>
+              ) : null}
               <Button variant="ghost" size="sm" onClick={openTranscript}>
                 Transcript
               </Button>
