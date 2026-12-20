@@ -8,17 +8,19 @@ import {
 import { updateSession } from "@/lib/supabase/middleware";
 
 /**
- * Refresh the auth session and gate `/admin/*` (except login) when Supabase
- * is configured. Demo mode (no env) allows the admin UI through.
+ * Refresh the auth session and gate `/admin/*` and `/dais/*` (except their
+ * login pages) when Supabase is configured. Each sends a signed-out visitor
+ * to its own sign-in. Demo mode (no env) lets both through.
  */
 export async function proxy(request: NextRequest) {
   const response = await updateSession(request);
   const { pathname } = request.nextUrl;
 
   const isAdmin = pathname.startsWith("/admin");
-  const isLogin = pathname === "/admin/login";
+  const isDais = pathname === "/dais" || pathname.startsWith("/dais/");
+  const isLogin = pathname === "/admin/login" || pathname === "/dais/login";
 
-  if (!isAdmin || isLogin || !isSupabaseConfigured()) {
+  if ((!isAdmin && !isDais) || isLogin || !isSupabaseConfigured()) {
     return response;
   }
 
@@ -45,7 +47,7 @@ export async function proxy(request: NextRequest) {
 
     if (!user) {
       const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = "/admin/login";
+      loginUrl.pathname = isDais ? "/dais/login" : "/admin/login";
       // Keep the query (e.g. a roll-call filter) in `next`, not on the login URL.
       loginUrl.search = "";
       loginUrl.searchParams.set("next", pathname + request.nextUrl.search);

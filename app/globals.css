@@ -570,3 +570,187 @@
 @utility section-y {
   padding-block: var(--section-y);
 }
+
+/* ==========================================================================
+   Dais sign-in (/dais/login). Its own palette and type, from the MERITMUNGavel
+   design: deeper greens than the public site, Plus Jakarta Sans throughout.
+   Named `gavel-*` so they never collide with the portal's own `--dais-*`
+   tokens (app/dais/(portal)/dais.css).
+   ========================================================================== */
+
+:root {
+  --gavel-bg: #082414;
+  --gavel-card: #0e2d1a;
+  --gavel-field: #051a0e;
+  --gavel-line: #2c4f38;
+  --gavel-fg: #f2f5e8;
+  --gavel-fg-muted: #b9cbb8;
+  --gavel-icon: #b9cbb8;
+  --gavel-primary: #ecf2d5;
+  --gavel-on-primary: #092513;
+  --gavel-hover: #1d422a;
+  --gavel-error: #ffb4ab;
+  --gavel-feedback: #1e3b24;
+  --gavel-feedback-fg: #ecf2d5;
+  --gavel-chip: #1e3b24;
+  --gavel-chip-fg: #d5e7d4;
+  --gavel-chip-quiet: #143621;
+  --gavel-chip-quiet-fg: #b9cbb8;
+  --gavel-logo-chip: #ecf2d5;
+  /* The dark showcase panel and the conference card that overlaps it. */
+  --gavel-showcase: #051a0e;
+  --gavel-showcase-fg: #f2f5e8;
+  --gavel-showcase-title: #ecf2d5;
+  --gavel-showcase-muted: #b9cbb8;
+  --gavel-showcase-line: #2c4f38;
+  --gavel-showcase-art: color-mix(in srgb, #ecf2d5 15%, transparent);
+  --gavel-showcase-control: #143621;
+  --gavel-showcase-control-hover: #1d422a;
+  --gavel-showcase-next: #ecf2d5;
+  --gavel-showcase-next-fg: #092513;
+  --gavel-event: #1d422a;
+  /* Sponsor logos are cream; they need no tint on dark. */
+  --gavel-logo-filter: none;
+
+  /* Layout: sponsors (rail) | sign-in (login) | credits (rail). */
+  --gavel-rail: 15rem;
+  --gavel-gap: 1.5rem;
+  --gavel-login-width: clamp(47.5rem, calc(100cqw - 2 * (var(--gavel-rail) + var(--gavel-gap))), 72.5rem);
+}
+
+[data-theme="light"] {
+  --gavel-bg: #f9faf5;
+  --gavel-card: #f3f4ef;
+  --gavel-field: #ffffff;
+  --gavel-line: #c1c9bf;
+  --gavel-fg: #1a1c19;
+  --gavel-fg-muted: #424941;
+  --gavel-icon: #526353;
+  --gavel-primary: #022c12;
+  --gavel-on-primary: #ffffff;
+  --gavel-hover: #eeeee9;
+  --gavel-error: #ba1a1a;
+  --gavel-feedback: #d2e5d1;
+  --gavel-feedback-fg: #022c12;
+  --gavel-chip: #d2e5d1;
+  --gavel-chip-fg: #101f13;
+  --gavel-chip-quiet: #eeeee9;
+  --gavel-chip-quiet-fg: #424941;
+  --gavel-logo-chip: #ffffff;
+  --gavel-showcase: #1b4326;
+  --gavel-showcase-fg: color-mix(in srgb, #ebf2d8 90%, transparent);
+  --gavel-showcase-title: #ebf2d8;
+  --gavel-showcase-muted: color-mix(in srgb, #ebf2d8 75%, transparent);
+  --gavel-showcase-line: #1b4326;
+  --gavel-showcase-art: color-mix(in srgb, #ebf2d8 15%, transparent);
+  --gavel-showcase-control: color-mix(in srgb, #f3f4ef 15%, transparent);
+  --gavel-showcase-control-hover: color-mix(in srgb, #f3f4ef 25%, transparent);
+  --gavel-showcase-next: #ebf2d8;
+  --gavel-showcase-next-fg: #1b4326;
+  --gavel-event: #ffffff;
+  /* Tint the cream logos to the dark primary on the light page. */
+  --gavel-logo-filter: brightness(0) saturate(100%) invert(12%) sepia(38%) saturate(1500%) hue-rotate(105deg);
+}
+
+@theme inline {
+  --color-gavel-bg: var(--gavel-bg);
+  --color-gavel-card: var(--gavel-card);
+  --color-gavel-field: var(--gavel-field);
+  --color-gavel-line: var(--gavel-line);
+  --color-gavel-fg: var(--gavel-fg);
+  --color-gavel-fg-muted: var(--gavel-fg-muted);
+  --color-gavel-icon: var(--gavel-icon);
+  --color-gavel-primary: var(--gavel-primary);
+  --color-gavel-on-primary: var(--gavel-on-primary);
+  --color-gavel-hover: var(--gavel-hover);
+  --color-gavel-error: var(--gavel-error);
+  --color-gavel-feedback: var(--gavel-feedback);
+  --color-gavel-feedback-fg: var(--gavel-feedback-fg);
+  --color-gavel-chip: var(--gavel-chip);
+  --color-gavel-chip-fg: var(--gavel-chip-fg);
+  --color-gavel-chip-quiet: var(--gavel-chip-quiet);
+  --color-gavel-chip-quiet-fg: var(--gavel-chip-quiet-fg);
+  --color-gavel-logo-chip: var(--gavel-logo-chip);
+  --color-gavel-showcase: var(--gavel-showcase);
+  --color-gavel-showcase-fg: var(--gavel-showcase-fg);
+  --color-gavel-showcase-title: var(--gavel-showcase-title);
+  --color-gavel-showcase-muted: var(--gavel-showcase-muted);
+  --color-gavel-showcase-line: var(--gavel-showcase-line);
+  --color-gavel-showcase-art: var(--gavel-showcase-art);
+  --color-gavel-showcase-control: var(--gavel-showcase-control);
+  --color-gavel-showcase-control-hover: var(--gavel-showcase-control-hover);
+  --color-gavel-showcase-next: var(--gavel-showcase-next);
+  --color-gavel-showcase-next-fg: var(--gavel-showcase-next-fg);
+  --color-gavel-event: var(--gavel-event);
+
+  --font-gavel: var(--font-jakarta), system-ui, sans-serif;
+  --font-gavel-mono: var(--font-source-code), ui-monospace, monospace;
+
+  --text-gavel-display: 3rem;
+  --text-gavel-display--line-height: 3.375rem;
+  --text-gavel-display--letter-spacing: -0.0625rem;
+  --text-gavel-display--font-weight: 600;
+  --text-gavel-display-sm: 1.875rem;
+  --text-gavel-display-sm--line-height: 2.25rem;
+  --text-gavel-display-sm--letter-spacing: -0.03125rem;
+  --text-gavel-display-sm--font-weight: 600;
+  --text-gavel-headline: 1.75rem;
+  --text-gavel-headline--line-height: 2.125rem;
+  --text-gavel-headline--letter-spacing: -0.015625rem;
+  --text-gavel-headline--font-weight: 600;
+  --text-gavel-headline-sm: 1.375rem;
+  --text-gavel-headline-sm--line-height: 1.75rem;
+  --text-gavel-headline-sm--letter-spacing: -0.01rem;
+  --text-gavel-headline-sm--font-weight: 600;
+  --text-gavel-title: 1.125rem;
+  --text-gavel-title--line-height: 1.5rem;
+  --text-gavel-title--font-weight: 500;
+  --text-gavel-body-lg: 1rem;
+  --text-gavel-body-lg--line-height: 1.5rem;
+  --text-gavel-body: 0.875rem;
+  --text-gavel-body--line-height: 1.3125rem;
+  --text-gavel-label: 0.875rem;
+  --text-gavel-label--line-height: 1.25rem;
+  --text-gavel-label--letter-spacing: 0.00625rem;
+  --text-gavel-label--font-weight: 500;
+  --text-gavel-label-sm: 0.75rem;
+  --text-gavel-label-sm--line-height: 1rem;
+  --text-gavel-label-sm--letter-spacing: 0.025rem;
+  --text-gavel-label-sm--font-weight: 500;
+  --text-gavel-mono: 0.75rem;
+  --text-gavel-mono--line-height: 1.125rem;
+
+  --radius-gavel: 16px;
+
+  /* Container sizes for the sign-in stage (see FitToScreen). The rails fit
+     beside the sign-in from 1288px of content width: 760 + 2 × (240 + 24). */
+  --container-gavel-rails: 80.5rem;
+  --container-gavel-tablet: 44rem;
+
+  --animate-gavel-drift-y: gavel-drift-y var(--gavel-drift-duration, 36s) ease-in-out infinite alternate;
+  --animate-gavel-drift-x: gavel-drift-x var(--gavel-drift-duration, 36s) ease-in-out infinite alternate;
+  --animate-gavel-reveal: gavel-reveal 1ms 1.2s forwards;
+}
+
+/* Sponsor rail: drift only as far as the list overflows (set from JS). */
+@keyframes gavel-drift-y {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, calc(var(--gavel-drift, 0px) * -1), 0); }
+}
+@keyframes gavel-drift-x {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(calc(var(--gavel-drift, 0px) * -1), 0, 0); }
+}
+/* Safety net: show the sign-in even if the fit-to-screen script never runs. */
+@keyframes gavel-reveal {
+  to { opacity: 1; }
+}
+
+/* Fades the sponsor list out at its ends, vertically on the rail and
+   horizontally once it becomes a strip under the sign-in. */
+@utility gavel-fade-y {
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 86%, transparent);
+}
+@utility gavel-fade-x {
+  mask-image: linear-gradient(to right, transparent, #000 10%, #000 90%, transparent);
+}

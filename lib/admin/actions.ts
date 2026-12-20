@@ -23,6 +23,7 @@ import type {
   PricingSettings,
 } from "@/lib/admin/types";
 import { ACADEMIC_ROLES, isAdminRole } from "@/lib/admin/types";
+import { isDaisRole } from "@/lib/dais/types";
 import {
   getPricing,
   listBankAccounts,
@@ -160,6 +161,11 @@ export async function signInAdmin(
   }
 
   const role = String(profile.role);
+  // Committee Directors and ACDs have their own portal.
+  if (isDaisRole(role)) {
+    revalidatePath("/dais", "layout");
+    redirect("/dais");
+  }
   if (!isAdminRole(role)) {
     await client.auth.signOut();
     return { message: "This account is not allowed to use the admin panel." };

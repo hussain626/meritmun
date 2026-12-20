@@ -23,11 +23,15 @@ import {
   saveSecretariatMember,
   setBoardMemberPublished,
 } from "@/lib/admin/cms-actions";
+import { grantDaisAccess } from "@/lib/admin/dais-access-actions";
+import type { SecretariatAccess } from "@/lib/admin/dais-access";
 import type {
   HodRecord,
   SecretariatMemberRecord,
 } from "@/lib/admin/types";
+import { isDaisRole } from "@/lib/dais/types";
 import { cn } from "@/lib/utils";
+import { PortalAccessSection, PortalCell } from "./PortalAccess";
 
 type SecretariatRow = SecretariatMemberRecord & { committeeAbbr: string };
 
@@ -35,6 +39,10 @@ type SecHodsClientProps = {
   secretariat: SecretariatRow[];
   hods: HodRecord[];
   committeeOptions: { id: string; abbr: string; name: string }[];
+  /** Dais portal logins, keyed by secretariat member id. */
+  portalAccess: Record<string, SecretariatAccess>;
+  /** False until migration 018 has run. */
+  portalReady: boolean;
 };
 
 const AVATAR_TONES = [
@@ -55,6 +63,8 @@ export function SecHodsClient({
   secretariat,
   hods,
   committeeOptions,
+  portalAccess,
+  portalReady,
 }: SecHodsClientProps) {
   const [tab, setTab] = useState("secretariat");
   const [roleFilter, setRoleFilter] = useState("");
@@ -118,9 +128,17 @@ export function SecHodsClient({
     const lines =
       tab === "secretariat"
         ? [
-            "Name,Role,Committee",
+            "Name,Role,Committee,Portal email,Portal role",
             ...filteredSec.map((s) =>
-              [s.name, s.role, s.committeeAbbr].map(csvCell).join(","),
+              [
+                s.name,
+                s.role,
+                s.committeeAbbr,
+                portalAccess[s.id]?.email ?? "",
+                portalAccess[s.id]?.position?.toUpperCase() ?? "",
+              ]
+                .map(csvCell)
+                .join(","),
             ),
           ]
         : [
@@ -247,6 +265,9 @@ export function SecHodsClient({
                       Committee
                     </th>
                     <th className="px-4 py-2.5 text-xs font-semibold text-fg-muted">
+                      Dais portal
+                    </th>
+                    <th className="px-4 py-2.5 text-xs font-semibold text-fg-muted">
                       Actions
                     </th>
                   </tr>
@@ -277,6 +298,9 @@ export function SecHodsClient({
                           <span className="inline-flex rounded-sm bg-surface-inset px-2 py-0.5 text-xs font-medium text-fg-muted">
                             {row.committeeAbbr}
                           </span>
+                        </td>
+                        <td className="max-w-56 px-4 py-3">
+                          <PortalCell access={portalAccess[row.id]} />
                         </td>
                         <td className="px-4 py-3">
                           <RowControls
@@ -426,18 +450,46 @@ export function SecHodsClient({
             const form = new FormData(event.currentTarget);
             setSecError(null);
             startTransition(async () => {
+              const portalEmail = String(form.get("portalEmail") ?? "").trim();
+              const portalPosition = form.get("portalPosition");
               const result = await saveSecretariatMember({
                 id: secEditing?.id,
                 name: String(form.get("name") ?? ""),
                 role: String(form.get("role") ?? ""),
                 committeeId: String(form.get("committeeId") ?? ""),
               });
-              if (result.ok) {
-                setMessage(result.message);
-                setSecEditorOpen(false);
-              } else {
+              if (!result.ok) {
                 setSecError(result.message);
+                return;
               }
+              // With an email: create their dais login and email it to them.
+              if (portalEmail && result.id && isDaisRole(portalPosition)) {
+                const granted = await grantDaisAccess({
+                  memberId: result.id,
+                  email: portalEmail,
+                  position: portalPosition,
+                });
+                if (!granted.ok) {
+                  // The member is saved; keep the drawer open on them to retry.
+                  setSecEditing((current) =>
+                    current ?? {
+                      id: result.id ?? "",
+                      name: String(form.get("name") ?? ""),
+                      role: String(form.get("role") ?? ""),
+                      committeeId: String(form.get("committeeId") ?? ""),
+                      committeeAbbr: "",
+                      initials: "",
+                      sortOrder: 0,
+                    },
+                  );
+                  setSecError(`${result.message} ${granted.message}`);
+                  return;
+                }
+                setMessage(granted.message);
+              } else {
+                setMessage(result.message);
+              }
+              setSecEditorOpen(false);
             });
           }}
         >
@@ -466,6 +518,16 @@ export function SecHodsClient({
               }))}
             />
           </label>
+          <PortalAccessSection
+            access={secEditing ? portalAccess[secEditing.id] : undefined}
+            memberId={secEditing?.id}
+            ready={portalReady}
+            defaultRole={secEditing?.role ?? ""}
+            onMessage={(text) => {
+              setMessage(text);
+              setSecEditorOpen(false);
+            }}
+          />
           {secError ? (
             <p className="text-sm text-danger-fg" role="alert">
               {secError}

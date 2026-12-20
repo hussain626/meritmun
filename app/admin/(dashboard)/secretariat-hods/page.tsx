@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requireAdminSession } from "@/lib/admin/auth";
+import { listSecretariatAccess } from "@/lib/admin/dais-access";
 import {
   listCommitteesAdmin,
   listHods,
@@ -14,10 +15,11 @@ export const metadata: Metadata = {
 
 export default async function SecretariatHodsPage() {
   await requireAdminSession(["admin", "eb"]);
-  const [secretariat, hods, committees] = await Promise.all([
+  const [secretariat, hods, committees, access] = await Promise.all([
     listSecretariat(),
     listHods(),
     listCommitteesAdmin(),
+    listSecretariatAccess(),
   ]);
 
   const committeeMap = new Map(committees.map((c) => [c.id, c.abbr]));
@@ -30,6 +32,8 @@ export default async function SecretariatHodsPage() {
     <SecHodsClient
       secretariat={enriched}
       hods={hods}
+      portalAccess={access.byMember}
+      portalReady={access.ready}
       committeeOptions={committees.map((c) => ({
         id: c.id,
         abbr: c.abbr,

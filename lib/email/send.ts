@@ -17,11 +17,11 @@ export type SendResult =
 const DEFAULT_FROM = "MeritMUN <noreply@meritmun.systemsummit.online>";
 
 /** Public origin used for absolute links and images inside emails. */
-const SITE_URL = (
+export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://meritmun.systemsummit.online"
 ).replace(/\/+$/, "");
 
-function getFromAddress(): string {
+export function getFromAddress(): string {
   const from = process.env.EMAIL_FROM?.trim();
   return from && from.length > 0 ? from : DEFAULT_FROM;
 }
@@ -60,7 +60,7 @@ async function logEmail(
   }
 }
 
-async function sendMail(input: {
+export async function sendMail(input: {
   template: string;
   to: string | string[];
   /** Extra recipients: everyone in `to` sees them. */
@@ -140,7 +140,7 @@ function resendHint(error: string): string {
   return "";
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

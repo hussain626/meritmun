@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { isSafeHttpUrl } from "@/lib/admin/announcement";
 import { authorizeAction } from "@/lib/admin/auth";
+import { deleteSecretariatLogin, syncSecretariatAccess } from "@/lib/admin/dais-access";
 import { getDemoStore } from "@/lib/admin/demo-store";
 import type {
   AdminRole,
@@ -754,7 +755,7 @@ export type SecretariatInput = {
 
 export async function saveSecretariatMember(
   input: SecretariatInput,
-): Promise<ActionResult> {
+): Promise<ActionResult & { id?: string }> {
   const auth = await authorizeAction(STAFF, "edit the secretariat");
   if (!auth.ok) return auth;
 
@@ -803,9 +804,11 @@ export async function saveSecretariatMember(
           ) + 1,
       };
       store.secretariat.push(row);
+      revalidateSecretariat();
+      return { ...ok("Secretariat member added (demo)."), id: row.id };
     }
     revalidateSecretariat();
-    return ok(input.id ? "Secretariat member saved (demo)." : "Secretariat member added (demo).");
+    return { ...ok("Secretariat member saved (demo)."), id: input.id };
   }
 
   try {
@@ -846,9 +849,13 @@ export async function saveSecretariatMember(
         .select("id"));
     }
     if (error) throw error;
-    if (!data?.length) return fail("Secretariat member not found.");
+    const savedId = (data?.[0] as { id?: unknown } | undefined)?.id;
+    if (!savedId) return fail("Secretariat member not found.");
+    // Keep their portal login's name and committee in step with the edit.
+    const warning = input.id ? await syncSecretariatAccess(String(savedId)) : null;
     revalidateSecretariat();
-    return ok(input.id ? "Secretariat member saved." : "Secretariat member added.");
+    const message = input.id ? "Secretariat member saved." : "Secretariat member added.";
+    return { ...ok(warning ? `${message} ${warning}` : message), id: String(savedId) };
   } catch (error) {
     console.warn("[meritmun/admin] saveSecretariatMember", error);
     return fail("Could not save the secretariat member.");
@@ -875,6 +882,10 @@ export async function deleteSecretariatMember(id: string): Promise<ActionResult>
     return ok("Secretariat member removed (demo).");
   }
   try {
+    // A removed member must not keep a working dais login.
+    const login = await deleteSecretariatLogin(id);
+    if (!login.ok) return fail(`${login.message} The member was not removed.`);
+
     const client = await createClient();
     const { data, error } = await client
       .from("secretariat_members")
@@ -884,7 +895,7 @@ export async function deleteSecretariatMember(id: string): Promise<ActionResult>
     if (error) throw error;
     if (!data?.length) return fail("Secretariat member not found.");
     revalidateSecretariat();
-    return ok("Secretariat member removed.");
+    return ok(login.message ? `Secretariat member removed. ${login.message}` : "Secretariat member removed.");
   } catch (error) {
     console.warn("[meritmun/admin] deleteSecretariatMember", error);
     return fail("Could not remove the secretariat member.");
