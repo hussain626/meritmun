@@ -20,6 +20,7 @@ import { Megaphone } from "@/components/icons/Megaphone";
 import { Menu } from "@/components/icons/Menu";
 import { Settings } from "@/components/icons/Settings";
 import { Shield } from "@/components/icons/Shield";
+import { Sparkle } from "@/components/icons/Sparkle";
 import { UserPlus } from "@/components/icons/UserPlus";
 import { Users } from "@/components/icons/Users";
 import { Wallet } from "@/components/icons/Wallet";
@@ -46,6 +47,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/admin/registrations", label: "Registrations", icon: FileText, roles: OPERATIONS },
   { href: "/admin/finances", label: "Finances", icon: Wallet, roles: OPERATIONS },
   { href: "/admin/references", label: "References", icon: LinkIcon, roles: ["admin", "eb"] },
+  { href: "/admin/socials", label: "Socials", icon: Sparkle, roles: OPERATIONS },
   { href: "/admin/allotments", label: "Allotments", icon: Gavel, roles: OPERATIONS },
   { href: "/admin/allotment-rules", label: "Allotment Rules", icon: Settings, roles: OPERATIONS },
   { href: "/admin/countries", label: "Country Matrix", icon: Globe, roles: OPERATIONS },
