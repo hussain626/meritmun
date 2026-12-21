@@ -11,7 +11,6 @@ const LINKS = [
   { href: "/dais/gsl", label: "GSL" },
   { href: "/dais/motions", label: "Motions" },
   { href: "/dais/voting", label: "Voting" },
-  { href: "/dais/history", label: "Sessions" },
 ] as const;
 
 export function DaisNav({ className }: { className?: string }) {

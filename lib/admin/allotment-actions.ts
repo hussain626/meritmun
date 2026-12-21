@@ -508,6 +508,7 @@ export async function saveManualAllotment(input: {
       fullName: delegate.fullName,
       committeeName: committee.name,
       countryName: portfolio.countryName,
+      delegateCode: delegate.delegateCode,
       studyGuideUrl: committee.studyGuideUrl,
       related: { type: "delegate", id: delegate.id },
     });
@@ -626,6 +627,7 @@ async function issueRows(
       fullName: delegate.fullName,
       committeeName: committee.name,
       countryName: portfolio.countryName,
+      delegateCode: delegate.delegateCode,
       studyGuideUrl: committee.studyGuideUrl,
       coDelegateName: coHolder ? (delegates.get(coHolder.delegateId)?.fullName ?? null) : null,
       related: { type: "delegate", id: delegate.id },

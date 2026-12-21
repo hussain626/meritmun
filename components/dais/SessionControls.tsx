@@ -1,13 +1,11 @@
 "use client";
 
-import Link from "next/link";
-import { History } from "@/components/icons/History";
 import { LiveDot } from "@/components/icons/LiveDot";
 import { Plus } from "@/components/icons/Plus";
 import { cn } from "@/lib/utils";
 import { daisFocus, daisType } from "./styles";
 
-/** Session pill and the two session buttons, used by CommitteeHeader. */
+/** Session pill and the start-session button, used by CommitteeHeader. */
 
 export function SessionPill({ number, open }: { number: number; open: boolean }) {
   return (
@@ -39,18 +37,6 @@ export function SessionButtons({
 }: SessionButtonsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2 md:shrink-0">
-      <Link
-        href="/dais/history"
-        className={cn(
-          daisType.labelLg,
-          daisFocus,
-          "inline-flex items-center justify-center gap-1 rounded-full border border-(--dais-outline-variant) bg-(--dais-surface-low) px-6 py-2 text-(--dais-on-surface)",
-          "transition-colors duration-150 ease-out hover:bg-(--dais-surface-container)",
-        )}
-      >
-        <History className="size-[18px]" />
-        View past sessions
-      </Link>
       {onStart && (
         <button
           type="button"

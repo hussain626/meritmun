@@ -679,6 +679,7 @@ export async function sendPaymentReminder(input: {
 function allotmentContent(input: {
   committeeName: string;
   countryName: string;
+  delegateCode: string;
   studyGuideUrl: string | null;
   coDelegateName?: string | null;
 }): { bodyHtml: string; cta?: { href: string; label: string }; textLines: string } {
@@ -686,21 +687,27 @@ function allotmentContent(input: {
   const guideLine = input.studyGuideUrl
     ? `Background guide: ${input.studyGuideUrl}`
     : "Background guide will be published on your committee page.";
+  const portalUrl = `${SITE_URL}/delegate`;
   const textLines =
     `Committee: ${input.committeeName}\n` +
     `Portfolio: ${input.countryName}\n` +
     (coDelegate ? `Co-delegate: ${coDelegate}\n` : "") +
-    `${guideLine}\n\n`;
+    `${guideLine}\n\n` +
+    `Delegate portal: ${portalUrl}\n` +
+    `Sign in with your delegate code ${input.delegateCode} for your itinerary and e-certificate.\n\n`;
 
   const rows: [string, string][] = [
     ["Committee", input.committeeName],
     ["Portfolio", input.countryName],
   ];
   if (coDelegate) rows.push(["Co-delegate", coDelegate]);
+  rows.push(["Delegate code", input.delegateCode]);
 
   const bodyHtml =
     allotmentHero(input.committeeName, input.countryName) +
     detailsTable(rows) +
+    paragraph("Sign in to the delegate portal with your delegate code to see your itinerary and, after the conference, your e-certificate.") +
+    button(portalUrl, "Open delegate portal") +
     (input.studyGuideUrl
       ? paragraph("Read the background guide before you start your research.")
       : paragraph("The background guide will be published on your committee page."));
@@ -720,6 +727,8 @@ export async function sendAllotmentConfirmed(input: {
   fullName: string;
   committeeName: string;
   countryName: string;
+  /** Their sign-in for the delegate portal. */
+  delegateCode: string;
   studyGuideUrl: string | null;
   /** Second delegate sharing this portfolio, for double-delegation committees. */
   coDelegateName?: string | null;
@@ -755,6 +764,8 @@ export async function sendAllotmentChanged(input: {
   fullName: string;
   committeeName: string;
   countryName: string;
+  /** Their sign-in for the delegate portal. */
+  delegateCode: string;
   studyGuideUrl: string | null;
   /** Second delegate sharing this portfolio, for double-delegation committees. */
   coDelegateName?: string | null;

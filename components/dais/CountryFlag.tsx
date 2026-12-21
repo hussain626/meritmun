@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 type CountryFlagProps = {
   country: string;
   /** Height-based sizes; the flag keeps a 4:3 frame. */
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
 };
 
@@ -15,6 +15,7 @@ const SIZES = {
   sm: "h-4 w-[22px] text-[8px]",
   md: "h-6 w-8 text-[10px]",
   lg: "h-9 w-12 text-[13px]",
+  xl: "h-24 w-32 text-[32px]",
 } as const;
 
 /**

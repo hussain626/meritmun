@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const FIT_MIN_WIDTH = 1024;
 
 /** Pages that must fit one screen. List pages (roll call, …) scroll instead. */
-const FIT_PATHS = new Set(["/dais", "/dais/crisis", "/dais/gsl", "/dais/motions"]);
+const FIT_PATHS = new Set(["/dais", "/dais/crisis", "/dais/gsl", "/dais/motions", "/delegate"]);
 
 /**
  * The dashboard's height at full size decides the portal's scale. It is
@@ -65,13 +65,14 @@ export function DaisFit({ children }: { children: ReactNode }) {
         if (fits) {
           // Natural height at full size, with the flexible row at its content size.
           const natural = root.scrollHeight;
-          const isDashboard = pathname === "/dais";
-          if (isDashboard) rememberDashboardHeight(natural);
-          // Other one-screen pages never sit larger than the dashboard.
+          if (pathname === "/dais") rememberDashboardHeight(natural);
+          // Other one-screen pages never sit larger than the dashboard. The delegate
+          // portal is a single page of its own, so it takes all the room it can.
+          const ownScale = pathname === "/dais" || pathname === "/delegate";
           const zoom = Math.min(
             1,
             window.innerHeight / natural,
-            isDashboard ? 1 : window.innerHeight / dashboardHeight(),
+            ownScale ? 1 : window.innerHeight / dashboardHeight(),
           );
           root.style.zoom = String(zoom);
           root.style.height = `${window.innerHeight / zoom}px`;
