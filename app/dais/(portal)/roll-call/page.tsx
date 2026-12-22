@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Roll Call" };
 export default async function DaisRollCallPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session?: string; committee?: string }>;
+  searchParams: Promise<{ committee?: string }>;
 }) {
   const params = await searchParams;
   const session = await requireDaisSession();
@@ -21,18 +21,14 @@ export default async function DaisRollCallPage({
 
   let data;
   try {
-    data = await getRollCall(committee, params.session);
+    data = await getRollCall(committee);
   } catch (error) {
     return <SetupNeeded message={error instanceof Error ? error.message : undefined} />;
   }
-  const s = data.session;
 
   return (
     <RollCallClient
-      // A different session starts with a clean slate of unsaved edits.
-      key={s?.id ?? "none"}
       committeeName={committee.name}
-      committeeSlug={session.readOnly ? committee.slug : undefined}
       data={data}
       readOnly={session.readOnly}
     />

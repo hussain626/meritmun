@@ -62,9 +62,7 @@ export default async function DaisDashboardPage({
         conferenceLabel={data.conferenceLabel}
         committeeName={committee.name}
         subline={`Agenda: ${committee.agenda} · ${committee.format} · ${committee.dates}`}
-        sessionNumber={data.session?.number ?? null}
-        sessionOpen={data.session?.open ?? false}
-        readOnly={session.readOnly}
+        rollTaken={data.rollTaken}
         notice={data.setupError}
       />
 

@@ -38,7 +38,7 @@ export async function finalizeVote(
     .trim()
     .replace(/\s+/g, " ");
   if (!input?.sessionId)
-    return { ok: false, message: "No session is open. Refresh the page." };
+    return { ok: false, message: "Take and save the roll call first, then vote." };
   if (!subject || subject.length > SUBJECT_MAX) {
     return {
       ok: false,

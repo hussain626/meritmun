@@ -28,7 +28,7 @@ export default async function DaisGslPage({
 
   return (
     <GslClient
-      // A new session starts with a fresh clock and queue.
+      // A new day's roll starts with a fresh clock and queue.
       key={data.session?.id ?? "none"}
       committeeName={committee.name}
       data={data}

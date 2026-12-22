@@ -176,9 +176,9 @@ export function GslClient({ committeeName, data, readOnly }: Props) {
 
   const progress =
     speakingTimeS > 0 ? Math.min(100, (remaining / speakingTimeS) * 100) : 0;
-  const badgeText = session
-    ? `Session ${session.number} · ${session.status === "open" ? "Active" : "Locked"}`
-    : "No session yet";
+  const badgeText = session?.rollCallSavedAt
+    ? "Roll call taken"
+    : "Roll call not taken";
 
   return (
     <div className="flex flex-1 flex-col gap-8">
@@ -274,8 +274,7 @@ export function GslClient({ committeeName, data, readOnly }: Props) {
             "rounded-[12px] border border-(--dais-outline-variant) bg-(--dais-surface-low) px-4 py-2 text-(--dais-on-surface-variant)",
           )}
         >
-          No session is open. Start one from the dashboard and take the roll
-          call, then build the speakers’ list here.
+          Take and save the roll call first, then build the speakers’ list here.
         </p>
       )}
 
@@ -563,7 +562,7 @@ export function GslClient({ committeeName, data, readOnly }: Props) {
                   ))
                 )
               ) : spoken.length === 0 ? (
-                <EmptyRow text="Nobody has spoken yet this session." />
+                <EmptyRow text="Nobody has spoken yet." />
               ) : (
                 spoken.map((s) => (
                   <QueueRow key={s.id} speaker={s} note={yieldNote(s)} muted>
@@ -583,7 +582,7 @@ export function GslClient({ committeeName, data, readOnly }: Props) {
           <SpeakerPicker
             dialogRef={addDialog}
             title="Add to the speakers’ list"
-            description="Delegations marked present on this session’s roll call. Pick several to queue them in that order."
+            description="Delegations marked present on today’s roll call. Pick several to queue them in that order."
             delegations={eligible}
             unavailable={queued}
             multiple

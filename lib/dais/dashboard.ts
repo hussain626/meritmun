@@ -28,7 +28,8 @@ export type DaisDashboard = {
     dates: string;
     seatNote: string;
   };
-  session: { number: number; open: boolean } | null;
+  /** Whether today's roll call has been saved. */
+  rollTaken: boolean;
   /** Set when the dais tables cannot be read (e.g. the SQL has not been run). */
   setupError: string | null;
   attendance: Attendance;
@@ -83,16 +84,15 @@ export async function getDaisDashboard(committee: DaisCommittee): Promise<DaisDa
   const [rollCall, quorum, live] = await Promise.all([
     getRollCall(committee).catch((error: unknown) => {
       setupError = error instanceof Error ? error.message : "The roll call could not be loaded.";
-      return { sessions: [], session: null, rows: [] };
+      return { session: null, rows: [], unallotted: [] };
     }),
     quorumFraction(committee),
     liveCaucus(committee),
   ]);
 
   const members = rollCall.rows.filter((r) => !r.isObserver);
-  const open = rollCall.session?.status === "open" ? rollCall.session : null;
-  const present = open ? members.filter((r) => r.status !== "absent").length : 0;
-  const presentVoting = open ? members.filter((r) => r.status === "present_voting").length : 0;
+  const present = members.filter((r) => r.status !== "absent").length;
+  const presentVoting = members.filter((r) => r.status === "present_voting").length;
 
   return {
     conferenceLabel: CONFERENCE_LABEL,
@@ -104,9 +104,7 @@ export async function getDaisDashboard(committee: DaisCommittee): Promise<DaisDa
       dates: CONFERENCE_DATES,
       seatNote: SEAT_NOTES[committee.type] ?? "Committee seats",
     },
-    session: rollCall.session
-      ? { number: rollCall.session.number, open: rollCall.session.status === "open" }
-      : null,
+    rollTaken: Boolean(rollCall.session?.rollCallSavedAt),
     setupError,
     attendance: {
       members: members.length,

@@ -55,7 +55,7 @@ export function LiveSessionCard({ live }: { live: LiveCaucus | null }) {
           <span
             className={cn(daisType.labelSm, "uppercase tracking-widest text-(--dais-stage-muted)")}
           >
-            Live Session Status
+            Live Floor Status
           </span>
           {live && (
             <span

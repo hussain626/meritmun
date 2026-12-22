@@ -264,7 +264,7 @@ export function AddMotionDialog({
       <SpeakerPicker
         dialogRef={pickerRef}
         title="Who raised the motion?"
-        description="Delegations marked present on this session’s roll call."
+        description="Delegations marked present on today’s roll call."
         delegations={eligible}
         unavailable={new Map()}
         multiple={false}

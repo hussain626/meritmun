@@ -156,8 +156,8 @@ export function VotingClient({ committeeName, data, readOnly }: Props) {
   }
 
   const badgeText = session
-    ? `Session ${session.number} · ${voters.length} Present`
-    : "No session yet";
+    ? `${voters.length} Present`
+    : "Roll call not taken";
   const listed = roundTwo
     ? voters.filter((v) => rollVotes.get(v.portfolioId)?.first === "pass")
     : voters;
@@ -412,8 +412,7 @@ export function VotingClient({ committeeName, data, readOnly }: Props) {
             "rounded-[12px] border border-(--dais-outline-variant) bg-(--dais-surface-low) px-4 py-2 text-(--dais-on-surface-variant)",
           )}
         >
-          No session is open. Start one from the dashboard and take the roll
-          call, then vote here.
+          Take and save the roll call first, then vote here.
         </p>
       )}
 
@@ -647,7 +646,7 @@ export function VotingClient({ committeeName, data, readOnly }: Props) {
         </section>
       )}
 
-      <VoteHistory sessionNumber={session?.number ?? null} votes={votes} />
+      <VoteHistory votes={votes} />
     </div>
   );
 }
@@ -680,13 +679,7 @@ function StepButton({
   );
 }
 
-function VoteHistory({
-  sessionNumber,
-  votes,
-}: {
-  sessionNumber: number | null;
-  votes: SavedVote[];
-}) {
+function VoteHistory({ votes }: { votes: SavedVote[] }) {
   return (
     <details className="group rounded-[16px] border border-(--dais-outline-variant) bg-(--dais-surface-low) p-6">
       <summary
@@ -696,11 +689,7 @@ function VoteHistory({
           "flex cursor-pointer items-center justify-between gap-2 rounded-[8px] text-(--dais-on-surface)",
         )}
       >
-        <span>
-          {sessionNumber
-            ? `Session ${sessionNumber} Vote History`
-            : "Vote History"}
-        </span>
+        <span>Today’s Vote History</span>
         <span className="font-mono text-[12px]/[18px] text-(--dais-on-surface-variant)">
           {votes.length} Saved
         </span>
@@ -710,7 +699,7 @@ function VoteHistory({
           <p
             className={cn(daisType.bodyMd, "text-(--dais-on-surface-variant)")}
           >
-            No votes saved in this session yet.
+            No votes saved today yet.
           </p>
         )}
         {votes.map((v) => (

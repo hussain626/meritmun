@@ -114,9 +114,9 @@ export function MotionsClient({ committeeName, data, readOnly }: Props) {
     });
   }
 
-  const badgeText = session
-    ? `Session ${session.number} · ${session.status === "open" ? "Active" : "Locked"}`
-    : "No session yet";
+  const badgeText = session?.rollCallSavedAt
+    ? "Roll call taken"
+    : "Roll call not taken";
 
   return (
     <div className="flex flex-1 flex-col gap-8">
@@ -189,8 +189,7 @@ export function MotionsClient({ committeeName, data, readOnly }: Props) {
             "rounded-[12px] border border-(--dais-outline-variant) bg-(--dais-surface-low) px-4 py-2 text-(--dais-on-surface-variant)",
           )}
         >
-          No session is open. Start one from the dashboard and take the roll
-          call, then log motions here.
+          Take and save the roll call first, then log motions here.
         </p>
       )}
 
@@ -676,7 +675,7 @@ function ModCaucus({
         <SpeakerPicker
           dialogRef={pickerRef}
           title="Add to the moderated caucus"
-          description="Delegations marked present on this session’s roll call. Pick several to queue them in that order."
+          description="Delegations marked present on today’s roll call. Pick several to queue them in that order."
           delegations={eligible}
           unavailable={unavailable}
           multiple

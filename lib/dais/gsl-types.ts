@@ -21,7 +21,7 @@ export type GslSpeaker = {
   id: string;
   portfolioId: string;
   country: string;
-  /** Their roll-call status this session. */
+  /** Their status on today's roll call. */
   status: RollStatus;
   yieldTo: GslYield | null;
   yieldCountry: string | null;

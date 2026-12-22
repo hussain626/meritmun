@@ -26,7 +26,7 @@ type SpeakerPickerProps = {
 };
 
 /**
- * A searchable list of the delegations present this session, with flags.
+ * A searchable list of the delegations present today, with flags.
  * Rows are toggle buttons; the order they are picked in is kept, so adding
  * several speakers queues them in that order.
  */

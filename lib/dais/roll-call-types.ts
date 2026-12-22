@@ -30,10 +30,26 @@ export type DaisSessionSummary = {
 };
 
 export type RollCallData = {
-  sessions: DaisSessionSummary[]; // newest first
-  session: DaisSessionSummary | null; // the one shown
+  /** Today's record, opened by the first save; null until the roll is taken. */
+  session: DaisSessionSummary | null;
+  /** Countries with a confirmed allotment, plus any the dais added. */
   rows: RollRow[];
+  /** The committee's other countries: nobody is allotted to them. */
+  unallotted: RollRow[];
 };
+
+/** Conference (Karachi) calendar day of a moment, as YYYY-MM-DD. */
+function conferenceDay(when: Date): string {
+  return when.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+}
+
+/**
+ * The roll is taken afresh each conference day, so a record opened on an
+ * earlier day no longer counts. This replaces starting sessions by hand.
+ */
+export function isTodaysRoll(openedAt: string, now = new Date()): boolean {
+  return conferenceDay(new Date(openedAt)) === conferenceDay(now);
+}
 
 export type DaisActionResult = { ok: true; message: string } | { ok: false; message: string };
 

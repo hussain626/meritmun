@@ -6,16 +6,11 @@ import { Check } from "@/components/icons/Check";
 import { LiveDot } from "@/components/icons/LiveDot";
 import { Plus } from "@/components/icons/Plus";
 import { Search } from "@/components/icons/Search";
-import {
-  addFloorMember,
-  saveRollCall,
-  startDaisSession,
-} from "@/lib/dais/roll-call-actions";
+import { addFloorMember, saveRollCall } from "@/lib/dais/roll-call-actions";
 import {
   ROLL_STATUSES,
   ROLL_STATUS_LABELS,
   rollCallTotals,
-  type DaisSessionSummary,
   type RollCallData,
   type RollStatus,
 } from "@/lib/dais/roll-call-types";
@@ -27,18 +22,11 @@ type Filter = "all" | "present" | "absent";
 
 type Props = {
   committeeName: string;
-  /** Kept in links for admin/EB, who pick the committee by URL. */
-  committeeSlug?: string;
   data: RollCallData;
   readOnly: boolean;
 };
 
 type Feedback = { tone: "ok" | "error"; text: string } | null;
-
-function sessionOptionLabel(s: DaisSessionSummary) {
-  const state = s.status === "open" ? "Active" : "Locked";
-  return `Session ${s.number}${s.label ? ` · ${s.label}` : ""} (${state})`;
-}
 
 function timeOf(iso: string) {
   // Conference time, so the server and the browser render the same text.
@@ -67,34 +55,20 @@ const fieldBase = cn(
 
 function statusButtonClass(active: boolean, kind: RollStatus) {
   if (!active) {
-    return cn(
-      pillBase,
-      "text-(--dais-on-surface-variant) enabled:hover:text-(--dais-on-surface)",
-    );
+    return cn(pillBase, "text-(--dais-on-surface-variant) enabled:hover:text-(--dais-on-surface)");
   }
   if (kind === "present_voting")
     return cn(pillBase, "bg-(--dais-primary) text-(--dais-on-primary)");
   if (kind === "present") {
-    return cn(
-      pillBase,
-      "bg-(--dais-secondary-container) text-(--dais-on-secondary-container)",
-    );
+    return cn(pillBase, "bg-(--dais-secondary-container) text-(--dais-on-secondary-container)");
   }
-  return cn(
-    pillBase,
-    "bg-(--dais-error-container) text-(--dais-on-error-container)",
-  );
+  return cn(pillBase, "bg-(--dais-error-container) text-(--dais-on-error-container)");
 }
 
-export function RollCallClient({
-  committeeName,
-  committeeSlug,
-  data,
-  readOnly,
-}: Props) {
+export function RollCallClient({ committeeName, data, readOnly }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const { session, sessions } = data;
+  const { session } = data;
 
   // Unsaved changes, laid over what the server last returned.
   const [edits, setEdits] = useState<Record<string, RollStatus>>({});
@@ -102,28 +76,30 @@ export function RollCallClient({
   const [query, setQuery] = useState("");
   const [adding, setAdding] = useState(false);
   const [newCountry, setNewCountry] = useState("");
-  const [confirmNew, setConfirmNew] = useState(false);
+  // Unallotted countries the dais has put on the roll but not saved yet.
+  const [joined, setJoined] = useState<string[]>([]);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const addInputRef = useRef<HTMLInputElement>(null);
 
-  const locked = readOnly || !session || session.status === "closed";
+  const locked = readOnly;
   const saved = Boolean(session?.rollCallSavedAt);
 
   const rows = useMemo(
     () =>
-      data.rows.map((r) => ({
-        ...r,
-        saved: r.status,
-        status: edits[r.portfolioId] ?? r.status,
-      })),
-    [data.rows, edits],
+      [...data.rows, ...data.unallotted.filter((r) => joined.includes(r.portfolioId))]
+        .map((r) => ({
+          ...r,
+          saved: r.status,
+          status: edits[r.portfolioId] ?? r.status,
+        }))
+        .sort((a, b) => a.country.localeCompare(b.country, "en", { sensitivity: "base" })),
+    [data.rows, data.unallotted, joined, edits],
   );
   const totals = rollCallTotals(rows);
   const dirty = rows.some((r) => r.status !== r.saved);
 
   const visible = rows.filter((r) => {
-    if (query && !r.country.toLowerCase().includes(query.trim().toLowerCase()))
-      return false;
+    if (query && !r.country.toLowerCase().includes(query.trim().toLowerCase())) return false;
     if (filter === "present") return r.status !== "absent";
     if (filter === "absent") return r.status === "absent";
     return true;
@@ -141,49 +117,25 @@ export function RollCallClient({
 
   function markAll(status: RollStatus) {
     const next: Record<string, RollStatus> = {};
-    for (const row of rows)
-      if (canSet(row, status)) next[row.portfolioId] = status;
+    for (const row of rows) if (canSet(row, status)) next[row.portfolioId] = status;
     setEdits((prev) => ({ ...prev, ...next }));
     setFeedback(null);
   }
 
-  function withQuery(params: Record<string, string>) {
-    const search = new URLSearchParams(params);
-    if (committeeSlug) search.set("committee", committeeSlug);
-    return `/dais/roll-call?${search.toString()}`;
-  }
-
   function onSave() {
-    if (!session) return;
     startTransition(async () => {
       const result = await saveRollCall(
-        session.id,
         rows.map((r) => ({ portfolioId: r.portfolioId, status: r.status })),
       );
       setFeedback({
         tone: result.ok ? "ok" : "error",
-        text: result.ok
-          ? `Roll call saved for Session ${session.number}.`
-          : result.message,
+        text: result.ok ? "Roll call saved." : result.message,
       });
       if (result.ok) {
         setEdits({});
+        setJoined([]);
         router.refresh();
       }
-    });
-  }
-
-  function onNewSession() {
-    if (!confirmNew) {
-      setConfirmNew(true);
-      window.setTimeout(() => setConfirmNew(false), 5000);
-      return;
-    }
-    setConfirmNew(false);
-    startTransition(async () => {
-      const result = await startDaisSession();
-      setFeedback({ tone: result.ok ? "ok" : "error", text: result.message });
-      if (result.ok) router.push(withQuery({}));
     });
   }
 
@@ -192,6 +144,19 @@ export function RollCallClient({
     const name = newCountry.trim();
     if (!name) {
       addInputRef.current?.focus();
+      return;
+    }
+    const pooled = data.unallotted.find((r) => r.country.toLowerCase() === name.toLowerCase());
+    if (pooled) {
+      // Already the committee's country, so it only needs a place on the roll.
+      setJoined((prev) => [...prev, pooled.portfolioId]);
+      setStatus(pooled.portfolioId, "present");
+      setFeedback({
+        tone: "ok",
+        text: `${pooled.country} added as present. Save the roll call to keep it.`,
+      });
+      setNewCountry("");
+      setAdding(false);
       return;
     }
     startTransition(async () => {
@@ -205,13 +170,11 @@ export function RollCallClient({
     });
   }
 
-  const badgeText = session
-    ? `Session ${session.number} · ${session.status === "open" ? "Active" : "Locked"}`
-    : "No open session";
+  const badgeText = saved ? "Roll call taken" : "Roll call not taken";
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Session header */}
+      {/* Header */}
       <section
         aria-labelledby="rollcall-heading"
         className="flex flex-col justify-between gap-6 border-b border-(--dais-outline-variant)/50 pb-6 md:flex-row md:items-center"
@@ -235,76 +198,18 @@ export function RollCallClient({
               <LiveDot className="size-3" />
               <span>{badgeText}</span>
             </span>
-            {saved && session?.status === "open" && (
-              <span
-                className={cn(
-                  daisType.labelSm,
-                  "text-(--dais-on-surface-variant)",
-                )}
-              >
-                Saved {timeOf(session.rollCallSavedAt!)} · late arrivals are
-                timed
+            {session?.rollCallSavedAt && (
+              <span className={cn(daisType.labelSm, "text-(--dais-on-surface-variant)")}>
+                Saved {timeOf(session.rollCallSavedAt)} · late arrivals are timed
               </span>
             )}
           </div>
-          <h1
-            id="rollcall-heading"
-            className={cn(daisType.displayLg, "text-(--dais-primary)")}
-          >
+          <h1 id="rollcall-heading" className={cn(daisType.displayLg, "text-(--dais-primary)")}>
             Committee Roll Call
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 md:shrink-0">
-          {sessions.length > 0 && (
-            <>
-              <label className="sr-only" htmlFor="session-select">
-                Select roll call session
-              </label>
-              <select
-                id="session-select"
-                value={session?.id ?? ""}
-                onChange={(e) =>
-                  router.push(withQuery({ session: e.target.value }))
-                }
-                className={cn(
-                  daisType.labelLg,
-                  "rounded-full border border-(--dais-outline-variant) bg-(--dais-surface-low) py-2 pr-8 pl-4 text-(--dais-on-surface)",
-                  "focus:border-(--dais-primary) focus:ring-1 focus:ring-(--dais-primary) focus:outline-none",
-                )}
-              >
-                {sessions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {sessionOptionLabel(s)}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-
-          {!readOnly && (
-            <button
-              type="button"
-              onClick={onNewSession}
-              disabled={pending}
-              className={cn(
-                daisType.labelLg,
-                daisFocus,
-                "inline-flex items-center justify-center gap-1 rounded-full border px-6 py-2 transition-colors duration-150 ease-out disabled:opacity-60",
-                confirmNew
-                  ? "border-(--dais-error)/60 bg-(--dais-error-container)/25 text-(--dais-error)"
-                  : "border-(--dais-outline-variant) bg-(--dais-surface-low) text-(--dais-on-surface) hover:bg-(--dais-surface-container)",
-              )}
-            >
-              <Plus className="size-[18px]" />
-              {confirmNew
-                ? session?.status === "open"
-                  ? `Lock Session ${session.number} and start new?`
-                  : "Start a new session?"
-                : "New session"}
-            </button>
-          )}
-
           {!locked && (
             <button
               type="button"
@@ -318,11 +223,7 @@ export function RollCallClient({
               )}
             >
               <Check className="size-[18px]" />
-              {pending
-                ? "Saving…"
-                : dirty || !saved
-                  ? "Save roll call"
-                  : "Saved"}
+              {pending ? "Saving…" : dirty || !saved ? "Save roll call" : "Saved"}
             </button>
           )}
         </div>
@@ -360,9 +261,7 @@ export function RollCallClient({
               className={cn(
                 daisType.headlineLg,
                 "tabular-nums",
-                stat.muted
-                  ? "text-(--dais-on-surface-variant)"
-                  : "text-(--dais-primary)",
+                stat.muted ? "text-(--dais-on-surface-variant)" : "text-(--dais-primary)",
               )}
             >
               {stat.value}
@@ -388,10 +287,7 @@ export function RollCallClient({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter countries..."
-              className={cn(
-                fieldBase,
-                "w-full bg-(--dais-card) py-2 pr-4 pl-11",
-              )}
+              className={cn(fieldBase, "w-full bg-(--dais-card) py-2 pr-4 pl-11")}
             />
           </div>
 
@@ -414,11 +310,7 @@ export function RollCallClient({
                     : "text-(--dais-on-surface-variant) hover:text-(--dais-on-surface)",
                 )}
               >
-                {key === "all"
-                  ? "All"
-                  : key === "present"
-                    ? "Present"
-                    : "Absent"}
+                {key === "all" ? "All" : key === "present" ? "Present" : "Absent"}
               </button>
             ))}
           </div>
@@ -426,11 +318,7 @@ export function RollCallClient({
 
         {!locked && (
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              className={quietButton}
-              onClick={() => markAll("present")}
-            >
+            <button type="button" className={quietButton} onClick={() => markAll("present")}>
               Mark all Present
             </button>
             <button
@@ -438,11 +326,7 @@ export function RollCallClient({
               className={quietButton}
               onClick={() => markAll("absent")}
               disabled={saved}
-              title={
-                saved
-                  ? "Roll call is saved: present delegations stay present."
-                  : undefined
-              }
+              title={saved ? "Roll call is saved: present delegations stay present." : undefined}
             >
               Mark all Absent
             </button>
@@ -485,10 +369,7 @@ export function RollCallClient({
             onChange={(e) => setNewCountry(e.target.value)}
             maxLength={80}
             placeholder="Country or portfolio name (e.g., Germany)"
-            className={cn(
-              fieldBase,
-              "min-w-[200px] flex-1 bg-(--dais-card) px-4 py-2",
-            )}
+            className={cn(fieldBase, "min-w-[200px] flex-1 bg-(--dais-card) px-4 py-2")}
           />
           <button
             type="submit"
@@ -523,7 +404,7 @@ export function RollCallClient({
         className={cn(
           daisType.bodyMd,
           "rounded-[16px] px-4 py-2",
-          !feedback && !readOnly && !(session?.status === "closed") && "hidden",
+          !feedback && !readOnly && "hidden",
           feedback?.tone === "error"
             ? "bg-(--dais-error-container) text-(--dais-on-error-container)"
             : "bg-(--dais-secondary-container) text-(--dais-primary)",
@@ -532,9 +413,7 @@ export function RollCallClient({
         {feedback?.text ??
           (readOnly
             ? "View only. Executive Board accounts can see the roll call; the committee's dais takes it."
-            : session?.status === "closed"
-              ? `Session ${session.number} is locked. Its roll call is a record and can no longer change.`
-              : "")}
+            : "")}
       </p>
 
       {/* Allotments */}
@@ -561,23 +440,8 @@ export function RollCallClient({
           </span>
         </div>
 
-        {!session && (
-          <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <p
-              className={cn(
-                daisType.bodyMd,
-                "max-w-md text-(--dais-on-surface-variant)",
-              )}
-            >
-              No session is open yet. Start Session 1 to take the
-              committee&apos;s first roll call; every country on the floor
-              starts as absent.
-            </p>
-          </div>
-        )}
-
         <div className="divide-y divide-(--dais-outline-variant)/40">
-          {session && visible.length === 0 && (
+          {visible.length === 0 && (
             <div
               className={cn(
                 daisType.bodyMd,
@@ -585,99 +449,87 @@ export function RollCallClient({
               )}
             >
               {rows.length === 0
-                ? "This committee has no countries yet. Add one with Add allotment."
+                ? "No country in this committee has a confirmed allotment yet. Add one with Add allotment."
                 : "No allotments match your current filter."}
             </div>
           )}
 
-          {session &&
-            visible.map((row) => (
-              <div
-                key={row.portfolioId}
-                className="flex flex-col justify-between gap-2 px-6 py-4 transition-colors duration-150 hover:bg-(--dais-row-hover) sm:flex-row sm:items-center"
-              >
-                <div className="flex min-w-0 items-center gap-4">
-                  <CountryFlag country={row.country} />
-                  <div className="flex min-w-0 flex-col">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="text-[16px]/[24px] text-(--dais-on-surface)">
-                        {row.country}
-                      </span>
-                      {row.addedByDais && (
-                        <span
-                          className={cn(
-                            daisType.labelSm,
-                            "rounded-full bg-(--dais-surface-container) px-2 py-0.5 text-(--dais-on-surface-variant)",
-                          )}
-                        >
-                          {row.isObserver ? "Observer" : "Added by dais"}
-                        </span>
-                      )}
-                      {row.arrivedLateAt && (
-                        <span
-                          className={cn(
-                            daisType.labelSm,
-                            "text-(--dais-on-surface-variant)",
-                          )}
-                        >
-                          Arrived {timeOf(row.arrivedLateAt)}
-                        </span>
-                      )}
-                      {row.status !== row.saved && (
-                        <span
-                          className={cn(
-                            daisType.labelSm,
-                            "text-(--dais-on-surface-variant) italic",
-                          )}
-                        >
-                          Unsaved
-                        </span>
-                      )}
+          {visible.map((row) => (
+            <div
+              key={row.portfolioId}
+              className="flex flex-col justify-between gap-2 px-6 py-4 transition-colors duration-150 hover:bg-(--dais-row-hover) sm:flex-row sm:items-center"
+            >
+              <div className="flex min-w-0 items-center gap-4">
+                <CountryFlag country={row.country} />
+                <div className="flex min-w-0 flex-col">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[16px]/[24px] text-(--dais-on-surface)">
+                      {row.country}
                     </span>
-                    {row.delegateNames.length > 0 && (
+                    {row.addedByDais && (
                       <span
                         className={cn(
-                          daisType.bodyMd,
-                          "truncate text-(--dais-on-surface-variant)",
+                          daisType.labelSm,
+                          "rounded-full bg-(--dais-surface-container) px-2 py-0.5 text-(--dais-on-surface-variant)",
                         )}
                       >
-                        {row.delegateNames.join(" & ")}
+                        {row.isObserver ? "Observer" : "Added by dais"}
                       </span>
                     )}
-                  </div>
-                </div>
-
-                <div
-                  role="radiogroup"
-                  aria-label={`${row.country} attendance`}
-                  className="inline-flex items-center self-start rounded-full border border-(--dais-outline-variant)/70 bg-(--dais-surface-low) p-1 sm:self-auto"
-                >
-                  {ROLL_STATUSES.map((status) => {
-                    const active = row.status === status;
-                    const disabled = locked || !canSet(row, status);
-                    return (
-                      <button
-                        key={status}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        disabled={disabled}
-                        onClick={() => setStatus(row.portfolioId, status)}
-                        className={cn(
-                          statusButtonClass(active, status),
-                          daisFocus,
-                          disabled && "cursor-not-allowed",
-                          disabled && !active && "opacity-50",
-                          locked && active && "opacity-80",
-                        )}
+                    {row.arrivedLateAt && (
+                      <span className={cn(daisType.labelSm, "text-(--dais-on-surface-variant)")}>
+                        Arrived {timeOf(row.arrivedLateAt)}
+                      </span>
+                    )}
+                    {row.status !== row.saved && (
+                      <span
+                        className={cn(daisType.labelSm, "text-(--dais-on-surface-variant) italic")}
                       >
-                        {ROLL_STATUS_LABELS[status]}
-                      </button>
-                    );
-                  })}
+                        Unsaved
+                      </span>
+                    )}
+                  </span>
+                  {row.delegateNames.length > 0 && (
+                    <span
+                      className={cn(daisType.bodyMd, "truncate text-(--dais-on-surface-variant)")}
+                    >
+                      {row.delegateNames.join(" & ")}
+                    </span>
+                  )}
                 </div>
               </div>
-            ))}
+
+              <div
+                role="radiogroup"
+                aria-label={`${row.country} attendance`}
+                className="inline-flex items-center self-start rounded-full border border-(--dais-outline-variant)/70 bg-(--dais-surface-low) p-1 sm:self-auto"
+              >
+                {ROLL_STATUSES.map((status) => {
+                  const active = row.status === status;
+                  const disabled = locked || !canSet(row, status);
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      disabled={disabled}
+                      onClick={() => setStatus(row.portfolioId, status)}
+                      className={cn(
+                        statusButtonClass(active, status),
+                        daisFocus,
+                        disabled && "cursor-not-allowed",
+                        disabled && !active && "opacity-50",
+                        locked && active && "opacity-80",
+                      )}
+                    >
+                      {ROLL_STATUS_LABELS[status]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
       </section>
     </div>

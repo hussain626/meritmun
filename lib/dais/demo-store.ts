@@ -115,14 +115,19 @@ const SEED: Array<[string, RollStatus]> = [
   ["Ecuador", "absent"],
 ];
 
+/** In the committee's pool, but with nobody allotted: kept off the roll call. */
+const UNALLOTTED = ["Denmark", "Greece"];
+
 function seed(): DemoState {
-  const portfolios: DemoPortfolio[] = SEED.map(([country], i) => ({
-    id: `demo-p-${i + 1}`,
-    country,
-    delegateNames: [],
-    isObserver: false,
-    addedByDais: false,
-  }));
+  const portfolios: DemoPortfolio[] = [...SEED.map(([country]) => country), ...UNALLOTTED].map(
+    (country, i) => ({
+      id: `demo-p-${i + 1}`,
+      country,
+      delegateNames: i < SEED.length ? [`Sample Delegate ${i + 1}`] : [],
+      isObserver: false,
+      addedByDais: false,
+    }),
+  );
   const session: DemoSession = {
     id: "demo-s-1",
     number: 1,
@@ -183,7 +188,7 @@ export function demoSaveRollCall(
   for (const { portfolioId, status } of entries) {
     const prev = session.entries.get(portfolioId)?.status ?? "absent";
     if (saved && status === "absent" && prev !== "absent") {
-      return "Roll call is already saved. A delegation marked present stays present for this session.";
+      return "Roll call is already saved. A delegation marked present stays present for the day.";
     }
   }
   for (const { portfolioId, status } of entries) {
