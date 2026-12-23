@@ -212,7 +212,7 @@ On the existing **Team** page (`/admin/team`):
 
 - New roles **CD** and **ACD**. These are separate from the existing Admin, EB, Reviewer and Academics roles.
 - **Create dais account:** name, email, temporary password, role (CD or ACD), and **committee** (required).
-  - One CD per committee; the UI warns if a CD already exists.
+  - A committee may have several CDs and ACDs.
   - Any number of ACDs.
 - Change committee, reset password and remove account, with the same rules as other team members.
 - A **"Dais" column or filter** on the Team page shows who sits on which dais.

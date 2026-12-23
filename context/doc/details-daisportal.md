@@ -92,9 +92,7 @@ create table public.dais_assignments (
   position     text not null check (position in ('cd','acd')),
   created_at   timestamptz not null default timezone('utc', now())
 );
--- At most one CD per committee:
-create unique index dais_one_cd_per_committee
-  on public.dais_assignments (committee_id) where position = 'cd';
+-- A committee may have several CDs, so there is no unique index on position.
 
 create or replace function public.my_dais_committee() returns uuid
   language sql stable security definer set search_path = public

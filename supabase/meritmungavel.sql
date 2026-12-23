@@ -74,9 +74,8 @@ create table if not exists public.dais_assignments (
   created_at   timestamptz not null default timezone('utc', now())
 );
 
--- At most one Committee Director per committee.
-create unique index if not exists dais_one_cd_per_committee
-  on public.dais_assignments (committee_id) where position = 'cd';
+-- A committee may have several Committee Directors; this drops the old limit of one.
+drop index if exists public.dais_one_cd_per_committee;
 
 create index if not exists dais_assignments_committee_idx
   on public.dais_assignments (committee_id);

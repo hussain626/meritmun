@@ -109,7 +109,7 @@ export async function syncSecretariatAccess(memberId: string): Promise<string | 
   if (seatError) {
     console.warn("[meritmun/admin] syncSecretariatAccess", seatError);
     return /dais_one_cd_per_committee|duplicate/i.test(seatError.message)
-      ? "Their portal login still points at the old committee: the new one already has a Committee Director."
+      ? "Their portal login still points at the old committee: the database still allows one Committee Director per committee. Run supabase/migrations/019_allow_multiple_cds.sql, then save again."
       : "Their portal login could not be moved to the new committee.";
   }
   return null;

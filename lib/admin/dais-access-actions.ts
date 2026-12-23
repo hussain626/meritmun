@@ -103,22 +103,6 @@ export async function grantDaisAccess(input: {
     return { ok: false, message: `${member.name} already has portal access. Use Send new password instead.` };
   }
 
-  if (input.position === "cd") {
-    const { data: existing, error } = await service
-      .from("dais_assignments")
-      .select("profile_id")
-      .eq("committee_id", member.committeeId)
-      .eq("position", "cd")
-      .maybeSingle();
-    if (error) return { ok: false, message: NOT_READY };
-    if (existing) {
-      return {
-        ok: false,
-        message: `${member.committeeAbbr} already has a Committee Director with portal access. Make ${member.name} an ACD, or remove the other CD's access first.`,
-      };
-    }
-  }
-
   const password = generateDaisPassword();
   const { data: created, error: createError } = await service.auth.admin.createUser({
     email,
@@ -158,7 +142,7 @@ export async function grantDaisAccess(input: {
     console.warn("[meritmun/admin] grantDaisAccess seat", seatError);
     return rollback(
       /duplicate|dais_one_cd/i.test(seatError.message)
-        ? `${member.committeeAbbr} already has a Committee Director with portal access.`
+        ? "The database still allows one Committee Director per committee. Run supabase/migrations/019_allow_multiple_cds.sql in Supabase, then retry."
         : NOT_READY,
     );
   }
